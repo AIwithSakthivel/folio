@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#060914" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Folio</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
+  <link rel="preload" href="/static/fonts/fraunces-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Sign in -->
+  <main id="login" class="login" hidden>
+    <form class="login-card glass" id="login-form">
+      <div class="mark big" aria-hidden="true"></div>
+      <h1 class="brand-title">Folio</h1>
+      <p class="muted">A private record of the work worth remembering.</p>
+      <label class="sr" for="pw">Password</label>
+      <input id="pw" type="password" placeholder="Password" autocomplete="current-password" required />
+      <button class="btn primary wide" type="submit">Open the journal</button>
+      <p class="error" id="login-error" role="alert"></p>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app" class="shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true"></div>
+        <div>
+          <div class="brand-title">Folio</div>
+          <div class="brand-sub">Vol. <span id="volume">I</span> · <span id="today-short"></span></div>
+        </div>
+      </div>
+
+      <button class="btn primary wide" data-action="new"><span class="kbd-hint">N</span> New entry</button>
+
+      <nav class="nav">
+        <button class="nav-item active" data-view="all"><i>◇</i> All entries <b id="count-all"></b></button>
+        <button class="nav-item" data-view="pinned"><i>✦</i> Pinned</button>
+        <button class="nav-item" data-view="actions"><i>☐</i> Action items <b id="count-actions"></b></button>
+      </nav>
+
+      <section class="side-section">
+        <h4>Shelves</h4>
+        <div id="categories" class="nav"></div>
+      </section>
+
+      <section class="side-section">
+        <h4>Tags</h4>
+        <div id="tags" class="tag-cloud"></div>
+      </section>
+
+      <footer class="side-foot">
+        <div id="ai-status" class="ai-status"></div>
+        <div class="side-links">
+          <a href="/api/export" id="export-link">Export</a>
+          <label class="link">Import<input type="file" id="import-file" accept="application/json" hidden /></label>
+          <button class="link" id="logout" hidden>Sign out</button>
+        </div>
+      </footer>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn only-mobile" id="menu-btn" aria-label="Menu">☰</button>
+        <div class="search glass">
+          <span aria-hidden="true">⌕</span>
+          <input id="search" type="search" placeholder="Search everything you've written…" autocomplete="off" />
+          <kbd>/</kbd>
+        </div>
+        <div class="range glass" title="Date range">
+          <input type="date" id="from" aria-label="From date" />
+          <span>→</span>
+          <input type="date" id="to" aria-label="To date" />
+          <select id="preset" aria-label="Quick range">
+            <option value="">Any time</option>
+            <option value="7">Past week</option>
+            <option value="30">Past month</option>
+            <option value="90">Past quarter</option>
+            <option value="ytd">This year</option>
+            <option value="365">Past 12 months</option>
+          </select>
+        </div>
+        <button class="btn ai" id="summarize-btn" title="Summarize the entries in view">✦ <span>Summarize</span></button>
+      </header>
+
+      <section class="hero">
+        <div>
+          <p class="eyebrow" id="greeting"></p>
+          <h1 class="display" id="today-long"></h1>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="stat-total">0</b><span>entries</span></div>
+          <div class="stat"><b id="stat-streak">0</b><span>week streak</span></div>
+          <div class="stat"><b id="stat-open">0</b><span>open actions</span></div>
+        </div>
+      </section>
+
+      <section class="heat glass" aria-label="Writing activity, last 12 months">
+        <div class="heat-grid" id="heat"></div>
+        <div class="heat-legend"><span id="heat-label">Last 12 months</span><span class="muted">less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><span class="muted">more</span></div>
+      </section>
+
+      <div class="filters" id="active-filters"></div>
+      <section id="list" class="timeline" aria-live="polite"></section>
+    </main>
+
+    <button class="fab only-mobile" data-action="new" aria-label="New entry">＋</button>
+  </div>
+
+  <!-- Editor drawer -->
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-inner glass">
+      <header class="drawer-head">
+        <button class="icon-btn" id="close-drawer" aria-label="Close">←</button>
+        <span class="save-state" id="save-state"></span>
+        <div class="spacer"></div>
+        <button class="icon-btn" id="pin-btn" title="Pin">✧</button>
+        <button class="icon-btn" id="mode-btn" title="Toggle preview (⌘E)">◐</button>
+        <button class="icon-btn danger" id="delete-btn" title="Delete">⌫</button>
+      </header>
+
+      <div class="drawer-body">
+        <input id="title" class="title-input" placeholder="What is this about?" maxlength="200" />
+        <div class="meta-row">
+          <input type="date" id="note-date" aria-label="Date" />
+          <input id="category" list="category-list" placeholder="shelf" aria-label="Category" />
+          <datalist id="category-list"></datalist>
+          <div class="tag-input" id="tag-input">
+            <input id="tag-entry" placeholder="+ tag" aria-label="Add tag" />
+          </div>
+        </div>
+
+        <div class="toolbar" id="toolbar">
+          <span class="muted small">Add section</span>
+          <button data-section="Wins">Wins</button>
+          <button data-section="Lessons learned">Lessons</button>
+          <button data-section="Impact">Impact</button>
+          <button data-section="Challenges">Challenges</button>
+          <button data-section="Feedback received">Feedback</button>
+          <button data-section="Next">Next</button>
+        </div>
+        <div class="templates" id="templates">
+          <span class="muted small">Start from</span>
+          <button data-template="release">Release retro</button>
+          <button data-template="weekly">Weekly reflection</button>
+          <button data-template="learning">Something I learned</button>
+          <button data-template="thought">A thought</button>
+        </div>
+
+        <textarea id="body" class="body-input" placeholder="Write freely. Markdown works — ## headings, - bullets, **bold**."></textarea>
+        <article id="preview" class="prose" hidden></article>
+
+        <section class="actions-block">
+          <div class="actions-head">
+            <h3>Action items</h3>
+            <button class="btn ai small" id="suggest-actions">✦ Suggest</button>
+          </div>
+          <ul id="note-actions" class="action-list"></ul>
+          <div id="suggestions" class="suggestions" hidden></div>
+          <form id="action-form" class="action-form">
+            <input id="action-text" placeholder="Add a follow-up…" />
+            <input id="action-due" type="date" aria-label="Due date" />
+            <button class="btn small" type="submit">Add</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Summary dialog -->
+  <dialog id="summary-dialog" class="dialog glass">
+    <form method="dialog" class="dialog-head">
+      <h2 class="serif">✦ Distill</h2>
+      <button class="icon-btn" aria-label="Close">✕</button>
+    </form>
+    <div class="dialog-body">
+      <p class="muted small" id="summary-scope"></p>
+      <div class="seg" id="summary-style">
+        <button data-style="appraisal" class="on">Appraisal draft</button>
+        <button data-style="weekly">Weekly recap</button>
+        <button data-style="lessons">Lessons &amp; patterns</button>
+      </div>
+      <input id="summary-focus" placeholder="Optional focus — e.g. 'customer impact' or 'leadership'" />
+      <button class="btn ai wide" id="summary-go">Generate</button>
+      <article id="summary-out" class="prose summary-out"></article>
+      <div class="dialog-foot" id="summary-foot" hidden>
+        <button class="btn" id="summary-copy">Copy Markdown</button>
+        <button class="btn primary" id="summary-save">Save as entry</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="/static/vendor/marked.umd.js"></script>
+  <script src="/static/vendor/purify.min.js"></script>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

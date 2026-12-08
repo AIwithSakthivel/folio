@@ -1,0 +1,10 @@
+{
+  "name": "Folio",
+  "short_name": "Folio",
+  "description": "A private record of the work worth remembering.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060914",
+  "theme_color": "#060914",
+  "icons": [{ "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
