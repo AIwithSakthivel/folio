@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "folio-journal"
-version = "0.1.0"
+version = "1.0.1"
 description = "A private, self-hosted journal for the work you'll want to remember at appraisal time."
 readme = "README.md"
 license = "MIT"
