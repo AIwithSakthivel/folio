@@ -7,7 +7,7 @@ name = "folio-journal"
 version = "0.1.0"
 description = "A private, self-hosted journal for the work you'll want to remember at appraisal time."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
   "fastapi>=0.110",
