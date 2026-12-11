@@ -57,6 +57,28 @@ function toast(msg, err = false) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), 2800);
 }
 
+// ---------------- theme ----------------
+function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  const meta = $('meta[name="theme-color"]');
+  if (meta) meta.content = next === "light" ? "#f6f2ea" : "#060914";
+  const btn = $("#theme-toggle");
+  if (btn) {
+    const to = next === "light" ? "dark" : "light";
+    btn.textContent = next === "light" ? "☾" : "☀";
+    btn.title = `Switch to ${to} mode`;
+    btn.setAttribute("aria-label", `Switch to ${to} mode`);
+    btn.setAttribute("aria-pressed", String(next === "light"));
+  }
+}
+applyTheme(document.documentElement.dataset.theme || "dark");
+$("#theme-toggle")?.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  localStorage.setItem("folio-theme", next);
+  applyTheme(next);
+});
+
 async function api(path, opts = {}) {
   const init = { credentials: "same-origin", ...opts, headers: { ...(opts.headers || {}) } };
   if (opts.json !== undefined) { init.body = JSON.stringify(opts.json); init.headers["content-type"] = "application/json"; }

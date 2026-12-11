@@ -13,6 +13,17 @@
   <link rel="preload" href="/static/fonts/fraunces-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <script>
+    (() => {
+      const saved = localStorage.getItem("folio-theme");
+      const theme = saved === "light" || saved === "dark"
+        ? saved
+        : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = theme === "light" ? "#f6f2ea" : "#060914";
+    })();
+  </script>
 </head>
 <body>
   <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -93,6 +104,7 @@
           </select>
         </div>
         <button class="btn ai" id="summarize-btn" title="Summarize the entries in view">✦ <span>Summarize</span></button>
+        <button class="icon-btn glass theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Switch theme">☀</button>
       </header>
 
       <section class="hero">
