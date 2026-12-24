@@ -110,11 +110,23 @@ function showApp() {
 function paintHeader() {
   const now = new Date();
   const h = now.getHours();
-  $("#greeting").textContent = h < 5 ? "Burning the midnight oil" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const hello = h < 5 ? "Burning the midnight oil" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  $("#greeting").textContent = state.me?.owner_name ? `${hello}, ${state.me.owner_name}` : hello;
   $("#today-long").textContent = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   $("#today-short").textContent = `Wk ${isoWeek(now)}`;
   $("#volume").textContent = roman(now.getFullYear());
 }
+
+// ---------------- theme ----------------
+const THEMES = { glow: "Glow", editorial: "Editorial" };
+function paintThemeButton() { $("#theme-btn").textContent = `Theme: ${THEMES[document.documentElement.dataset.theme] || "Glow"}`; }
+$("#theme-btn").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "glow" ? "editorial" : "glow";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("folio-theme", next); } catch (e) {}
+  paintThemeButton();
+});
+paintThemeButton();
 
 // ---------------- data loading ----------------
 async function refresh() { await Promise.all([loadMeta(), loadList()]); }

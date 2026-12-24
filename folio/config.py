@@ -37,6 +37,7 @@ class Settings:
     llm_api_key: str | None
     llm_model: str | None
     llm_timeout: float
+    owner_name: str | None = None
 
     @property
     def db_path(self) -> Path:
@@ -89,4 +90,5 @@ def load_settings() -> Settings:
         llm_api_key=os.environ.get("FOLIO_LLM_API_KEY") or None,
         llm_model=os.environ.get("FOLIO_LLM_MODEL") or None,
         llm_timeout=float(os.environ.get("FOLIO_LLM_TIMEOUT", "90")),
+        owner_name=(os.environ.get("FOLIO_NAME") or "").strip()[:40] or None,
     )

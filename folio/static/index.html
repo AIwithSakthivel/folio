@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="glow">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -13,9 +13,11 @@
   <link rel="preload" href="/static/fonts/fraunces-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("folio-theme") || "glow"; } catch (e) {}</script>
 </head>
 <body>
   <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="glow" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
   <div class="grain" aria-hidden="true"></div>
 
   <!-- Sign in -->
@@ -65,6 +67,7 @@
         <div class="side-links">
           <a href="/api/export" id="export-link">Export</a>
           <label class="link">Import<input type="file" id="import-file" accept="application/json" hidden /></label>
+          <button class="link" id="theme-btn" title="Switch theme">Theme</button>
           <button class="link" id="logout" hidden>Sign out</button>
         </div>
       </footer>
@@ -97,8 +100,8 @@
 
       <section class="hero">
         <div>
-          <p class="eyebrow" id="greeting"></p>
-          <h1 class="display" id="today-long"></h1>
+          <p class="eyebrow" id="today-long"></p>
+          <h1 class="display" id="greeting"></h1>
         </div>
         <div class="stats">
           <div class="stat"><b id="stat-total">0</b><span>entries</span></div>

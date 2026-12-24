@@ -150,6 +150,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ai_provider": settings.llm_provider if settings.llm_enabled else None,
             "ai_model": settings.llm_model if settings.llm_enabled else None,
             "version": __version__,
+            # the name is only revealed after sign-in
+            "owner_name": settings.owner_name if (not settings.auth_enabled or request.session.get("ok")) else None,
         }
 
     @app.post("/api/login")
