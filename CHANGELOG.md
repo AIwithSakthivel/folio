@@ -5,6 +5,8 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
 ### Added
 - Due-date rules for action items. The first date is free; after that a date can be changed at most 3 times, each time with a reason, and it can't be removed. Every change is kept in a history you can open from the item.
 - Action items page grouped into Past due, This week, Future, No date and Completed, with a due-date popover on each item (also inside entries).
