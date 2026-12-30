@@ -400,6 +400,7 @@ async function deleteAction(id, row) {
 }
 /** Refresh everything that shows action items. `saved` is the changed action, if there is one. */
 function actionChanged(saved) {
+  calReset();
   if (saved && editor.note?.actions.some((a) => a.id === saved.id)) {
     editor.note.actions = editor.note.actions.map((a) => (a.id === saved.id ? saved : a));
     renderNoteActions();
@@ -420,25 +421,39 @@ async function toggleHistory(id, btn) {
   } catch (err) { btn.setAttribute("aria-expanded", "false"); toast(err.message, true); }
 }
 
-// due-date popover. The rules live on the server; this only mirrors them.
+// ---------------- due-date popover ----------------
+// Used by the due chips and by the date field of the "add a follow-up" form.
+// The rules live on the server; this only mirrors them.
 const duePop = $("#due-pop");
-let dueAction = null, dueChip = null;
+let dueAction = null, dueChip = null; // dueAction is null while picking a date for a new item
+let newDue = null; // date chosen for the item being added
+
+function setNewDue(day) {
+  newDue = day;
+  $("#action-due").textContent = day ? fmtDue(day) : "Due date";
+  $("#action-due").setAttribute("aria-label", day ? `Due date: ${fmtDue(day)}` : "Due date");
+  $("#action-due").classList.toggle("set", !!day);
+}
+$("#action-due").addEventListener("click", (e) => (dueChip === e.currentTarget ? closeDue() : openDue(null, e.currentTarget)));
 
 function openDue(id, chip) {
-  const a = (chip.closest("#note-actions") ? editor.note.actions : state.actions).find((x) => x.id === id);
-  if (!a) return;
+  const a = id && (chip.closest("#note-actions") ? editor.note.actions : state.actions).find((x) => x.id === id);
+  if (id && !a) return;
   dueAction = a; dueChip = chip;
-  $("#due-date").value = a.due || "";
-  $("#due-date").disabled = a.locked;
+  const locked = !!a?.locked;
   $("#due-reason").value = "";
-  $("#due-why").hidden = !a.due || a.locked;
-  $("#due-help").textContent = a.locked ? "Due date locked after 3 changes" : a.due ? `${a.changes_left} of 3 changes left` : "The first date is free. Changing it later needs a reason.";
+  $("#due-why").hidden = !a?.due || locked;
+  $("#due-help").textContent = locked ? `Due ${fmtDue(a.due)}. Due date locked after 3 changes` : a?.due ? `${a.changes_left} of 3 changes left` : "The first date is free. Changing it later needs a reason.";
   $("#due-error").textContent = "";
-  $("#due-save").hidden = a.locked;
-  $("#due-cancel").textContent = a.locked ? "Close" : "Cancel";
+  $("#due-save").hidden = locked;
+  $("#due-clear").hidden = !!a || !newDue;
+  $("#due-cancel").textContent = locked ? "Close" : "Cancel";
+  $("#cal").hidden = locked;
   duePop.hidden = false;
+  if (!locked) calOpen(a ? a.due : newDue, a?.id);
+  duePop.scrollTop = 0;
   placeDue();
-  (a.locked ? $("#due-cancel") : $("#due-date")).focus();
+  if (locked) $("#due-cancel").focus(); else calFocus();
 }
 function closeDue(refocus = false) {
   if (duePop.hidden) return;
@@ -448,6 +463,7 @@ function closeDue(refocus = false) {
 }
 function placeDue() {
   if (duePop.hidden || !dueChip) return;
+  if (innerWidth <= 600) { duePop.style.left = duePop.style.top = ""; return; } // bottom sheet, see styles.css
   const r = dueChip.getBoundingClientRect(), w = duePop.offsetWidth, h = duePop.offsetHeight, gap = 6, edge = 12;
   const below = r.bottom + gap + h <= innerHeight - edge;
   duePop.style.left = `${Math.max(edge, Math.min(r.left, innerWidth - w - edge))}px`;
@@ -457,21 +473,163 @@ window.addEventListener("scroll", placeDue, true);
 window.addEventListener("resize", placeDue);
 document.addEventListener("pointerdown", (e) => { if (!duePop.contains(e.target) && !dueChip?.contains(e.target)) closeDue(); });
 $("#due-cancel").addEventListener("click", () => closeDue(true));
+$("#due-clear").addEventListener("click", () => { setNewDue(null); closeDue(true); });
 duePop.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const a = dueAction, due = $("#due-date").value;
-  if (!a || a.locked) return;
-  const fail = (msg) => { $("#due-error").textContent = msg; placeDue(); };
-  if (!due && !a.due) return fail("Pick a date first.");
+  const a = dueAction, due = cal.selected;
+  if (a?.locked) return;
+  const fail = (msg) => { $("#due-error").textContent = msg; placeDue(); $("#due-error").scrollIntoView({ block: "nearest" }); };
+  if (!due) return fail("Pick a date first.");
+  if (!a) { setNewDue(due); return closeDue(true); }
   $("#due-save").disabled = true;
   try {
-    const json = { due: due || null, today: localISO() };
+    const json = { due, today: localISO() };
     if (a.due) json.due_reason = $("#due-reason").value;
     const saved = await api(`/api/actions/${a.id}`, { method: "PATCH", json });
     if (dueAction === a) closeDue();
     actionChanged(saved);
   } catch (err) { if (dueAction === a) fail(err.message); else toast(err.message, true); }
   finally { $("#due-save").disabled = false; }
+});
+
+// ---------------- due-date calendar ----------------
+// Shows how many other open tasks are due each day. Months are fetched as they come
+// into view and kept only while the popover is open.
+const cal = { month: "", selected: null, focus: "", current: null, exclude: null, days: {}, months: new Map(), busy: 4 };
+const addDays = (day, n) => { const d = parseDay(day); d.setDate(d.getDate() + n); return localISO(d); };
+const addMonths = (month, n) => { const [y, m] = month.split("-").map(Number); return localISO(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+const monthEnd = (month) => addDays(`${addMonths(month, 1)}-01`, -1);
+const weekday = (day) => (parseDay(day).getDay() + 6) % 7; // Monday = 0
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const calTasks = (day) => cal.days[day] || [];
+const calLoaded = (day) => cal.months.get(day.slice(0, 7)) === "loaded";
+
+function calReset() { cal.days = {}; cal.months = new Map(); } // a new Map also makes late replies harmless
+
+function calOpen(due, exclude) {
+  const today = localISO();
+  calReset();
+  cal.exclude = exclude || null;
+  cal.current = due || null;
+  cal.selected = due && due >= today ? due : null; // an overdue date can't be picked again
+  cal.focus = cal.selected || today;
+  calShow(cal.focus.slice(0, 7));
+}
+
+function calShow(month) {
+  const now = localISO().slice(0, 7);
+  cal.month = month < now ? now : month;
+  const need = [now, addMonths(now, 1), cal.month, addMonths(cal.month, 1)]; // the first two are for the quick picks
+  if (weekday(`${cal.month}-01`) > 0) need.push(addMonths(cal.month, -1)); // its last days are in the first row
+  calLoad(need.filter((m) => m >= now));
+  calRender();
+}
+
+async function calLoad(wanted) {
+  const months = cal.months, todo = [...new Set(wanted)].filter((m) => !months.has(m)).sort();
+  const runs = []; // at most two months in a row per request, which is the server's limit
+  for (const m of todo) {
+    const last = runs.at(-1);
+    if (last?.length === 1 && addMonths(last[0], 1) === m) last.push(m); else runs.push([m]);
+    months.set(m, "loading");
+  }
+  await Promise.all(runs.map(async (run) => {
+    const q = new URLSearchParams({ from: `${run[0]}-01`, to: monthEnd(run.at(-1)), ...(cal.exclude ? { exclude: cal.exclude } : {}) });
+    try {
+      const r = await api(`/api/actions/calendar?${q}`);
+      if (cal.months !== months) return;
+      cal.busy = r.busy_threshold;
+      Object.assign(cal.days, r.days);
+      run.forEach((m) => months.set(m, "loaded"));
+    } catch (err) { run.forEach((m) => months.set(m, "failed")); }
+    if (cal.months === months && !duePop.hidden) { calRender(); placeDue(); }
+  }));
+}
+
+function calSelect(day) {
+  cal.selected = cal.focus = day;
+  $("#due-error").textContent = "";
+  calShow(day.slice(0, 7));
+  placeDue();
+}
+
+function calRender() {
+  const today = localISO(), hadFocus = document.activeElement?.closest("#cal-picks, #cal-grid") ? document.activeElement.dataset : null;
+  const toMonday = 7 - weekday(today);
+  const picks = [["Today", 0], ["Tomorrow", 1], ["Next Mon", toMonday], ["+1 week", 7]];
+  $("#cal-picks").innerHTML = picks.map(([label, n], i) => {
+    const day = addDays(today, n), count = calTasks(day).length, known = calLoaded(day);
+    return `<button type="button" data-pick="${i}" data-pick-day="${day}" aria-pressed="${day === cal.selected}" aria-label="${label}${known ? `, ${plural(count, "other task")} due` : ""}">${label} <b class="${count >= cal.busy ? "busy" : ""}">${known ? count : "·"}</b></button>`;
+  }).join("");
+
+  const first = `${cal.month}-01`, end = monthEnd(cal.month);
+  $("#cal-title").textContent = fmtDay(first, { month: "long", year: "numeric" });
+  $("#cal-prev").disabled = cal.month <= today.slice(0, 7);
+  const start = addDays(first, -weekday(first)), rows = [];
+  // one day in the grid is always reachable with Tab
+  const tabStop = cal.focus.slice(0, 7) === cal.month ? cal.focus : first < today ? today : first;
+  for (let week = start; week <= end; week = addDays(week, 7)) {
+    rows.push(`<div role="row">${[0, 1, 2, 3, 4, 5, 6].map((i) => calCell(addDays(week, i), today, tabStop)).join("")}</div>`);
+  }
+  const names = [0, 1, 2, 3, 4, 5, 6].map((i) => fmtDay(addDays(start, i), { weekday: "long" }));
+  $("#cal-grid").innerHTML = `<div role="row" class="cal-names">${[..."MTWTFSS"].map((c, i) => `<span role="columnheader" aria-label="${esc(names[i])}">${c}</span>`).join("")}</div>${rows.join("")}`;
+  calRenderDay();
+  $("#cal-legend").innerHTML = `<span><i class="dot"></i> task due</span><span><i class="busy"></i> busy (${cal.busy}+)</span><span><i class="today"></i> today</span>`;
+  if (hadFocus?.pick) $(`[data-pick="${hadFocus.pick}"]`).focus({ preventScroll: true });
+  else if (hadFocus) calFocus();
+}
+
+function calCell(day, today, tabStop) {
+  const past = day < today, count = past ? 0 : calTasks(day).length, busy = count >= cal.busy, selected = day === cal.selected;
+  const cls = [busy && "busy", selected && "selected", day === today && "today", day === cal.current && "current", day.slice(0, 7) !== cal.month && "other"].filter(Boolean).join(" ");
+  const label = [fmtDay(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" }), past ? "past" : calLoaded(day) && `${plural(count, "other task")} due`, busy && "busy", day === cal.current && "current due date"].filter(Boolean).join(", ");
+  const marks = count > 3 ? `<em>${count}</em>` : "<i></i>".repeat(count);
+  return `<div role="gridcell" aria-selected="${selected}"><button type="button" data-cal-day="${day}" class="${cls}" ${past ? "disabled" : ""} ${day === today ? 'aria-current="date"' : ""} tabindex="${day === tabStop ? 0 : -1}" aria-label="${esc(label)}">${Number(day.slice(8))}<span>${marks}</span></button></div>`;
+}
+
+function calRenderDay() {
+  const el = $("#cal-day"), day = cal.selected;
+  if (!day) { el.innerHTML = `<p class="muted small">Pick a day to see what else is due.</p>`; return; }
+  const title = fmtDay(day, { weekday: "short", day: "numeric", month: "short" }), tasks = calTasks(day);
+  if (!calLoaded(day)) {
+    el.innerHTML = `<h4>${title}</h4><p class="muted small">${cal.months.get(day.slice(0, 7)) === "failed" ? "Couldn't load the other tasks. You can still save." : "Checking what else is due…"}</p>`;
+    return;
+  }
+  el.innerHTML = `<h4>${title} · ${plural(tasks.length, "other task")}</h4>
+    ${tasks.length >= cal.busy ? `<p class="busy-line">Busy day — ${plural(tasks.length, "other task")}.</p>` : ""}
+    ${tasks.length ? `<ul>${tasks.slice(0, 5).map((t) => `<li>${esc(t.text)}${t.note_title ? ` <span class="muted">· ${esc(t.note_title)}</span>` : ""}</li>`).join("")}</ul>${tasks.length > 5 ? `<p class="muted small">+${tasks.length - 5} more</p>` : ""}`
+      : `<p class="muted small">Free day — nothing else due.</p>`}`;
+}
+
+const calFocus = () => $('#cal-grid [tabindex="0"]')?.focus();
+
+/** Move keyboard focus to a day, never before today. */
+function calMove(day) {
+  const today = localISO();
+  if (day < today) return;
+  cal.focus = day;
+  if (day.slice(0, 7) !== cal.month) calShow(day.slice(0, 7)); else calRender();
+  calFocus();
+  placeDue();
+}
+
+function calTurn(n) {
+  const today = localISO(), month = addMonths(cal.month, n);
+  if (month < today.slice(0, 7)) return;
+  const last = monthEnd(month), same = `${month}-${cal.focus.slice(8)}`, day = same > last ? last : same;
+  cal.focus = day < today ? today : day;
+  calShow(month);
+  placeDue();
+}
+$("#cal-prev").addEventListener("click", () => calTurn(-1));
+$("#cal-next").addEventListener("click", () => calTurn(1));
+$("#cal-picks").addEventListener("click", (e) => { const b = e.target.closest("[data-pick-day]"); if (b) calSelect(b.dataset.pickDay); });
+$("#cal-grid").addEventListener("click", (e) => { const b = e.target.closest("[data-cal-day]"); if (b) calSelect(b.dataset.calDay); });
+$("#cal-grid").addEventListener("keydown", (e) => {
+  const day = e.target.dataset.calDay, step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (!day || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (step) { e.preventDefault(); calMove(addDays(day, step)); }
+  else if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); cal.focus = day; calTurn(e.key === "PageUp" ? -1 : 1); calFocus(); }
 });
 
 // ---------------- editor ----------------
@@ -483,7 +641,7 @@ function fillEditor(note) {
   $("#note-date").value = note.note_date || localISO();
   $("#category").value = note.category || "work";
   $("#body").value = note.body || "";
-  renderTags(); renderNoteActions(); hideSuggestions();
+  renderTags(); renderNoteActions(); hideSuggestions(); setNewDue(null);
   $("#pin-btn").classList.toggle("on", !!note.pinned);
   $("#pin-btn").textContent = note.pinned ? "✦" : "✧";
   $("#delete-btn").hidden = !note.id;
@@ -661,9 +819,9 @@ $("#action-form").addEventListener("submit", async (e) => {
   const text = $("#action-text").value.trim(); if (!text) return;
   if (!editor.note.id) { editor.dirty = true; await save(); if (!editor.note?.id) return toast("Add a title first", true); }
   try {
-    const added = await api(`/api/notes/${editor.note.id}/actions?today=${localISO()}`, { method: "POST", json: { items: [{ text, due: $("#action-due").value || null }] } });
-    editor.note.actions.push(...added); renderNoteActions();
-    $("#action-text").value = ""; $("#action-due").value = ""; loadMeta(); loadList();
+    const added = await api(`/api/notes/${editor.note.id}/actions?today=${localISO()}`, { method: "POST", json: { items: [{ text, due: newDue }] } });
+    editor.note.actions.push(...added); calReset(); renderNoteActions();
+    $("#action-text").value = ""; setNewDue(null); loadMeta(); loadList();
   } catch (err) { toast(err.message, true); }
 });
 
@@ -686,7 +844,7 @@ $("#suggest-actions").addEventListener("click", async () => {
       const chosen = $$("input[data-i]:checked", box).map((x) => items[Number(x.dataset.i)]);
       if (chosen.length) {
         const added = await api(`/api/notes/${editor.note.id}/actions?today=${localISO()}`, { method: "POST", json: { items: chosen, source: "ai" } });
-        editor.note.actions.push(...added); renderNoteActions(); loadMeta(); loadList();
+        editor.note.actions.push(...added); calReset(); renderNoteActions(); loadMeta(); loadList();
       }
       hideSuggestions();
     };

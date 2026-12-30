@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -20,6 +20,7 @@ from .config import Settings, load_settings
 from .db import ActionRuleError, Store, dumps
 
 STATIC = Path(__file__).parent / "static"
+MAX_CALENDAR_DAYS = 62  # two months
 
 
 # ---------- request models ----------
@@ -216,6 +217,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/actions", dependencies=auth)
     def list_actions(all: bool = False, today: date | None = None):
         return store.list_actions(only_open=not all, today=_day(today))
+
+    @app.get("/api/actions/calendar", dependencies=auth)
+    def actions_calendar(
+        date_from: str = Query("", alias="from"), date_to: str = Query("", alias="to"), exclude: int | None = None
+    ):
+        try:
+            start, end = date.fromisoformat(date_from), date.fromisoformat(date_to)
+        except ValueError as e:
+            raise HTTPException(400, "from and to must be dates (YYYY-MM-DD)") from e
+        if start > end:
+            raise HTTPException(400, "from must not be after to")
+        if (end - start).days + 1 > MAX_CALENDAR_DAYS:
+            raise HTTPException(400, f"The range can be at most {MAX_CALENDAR_DAYS} days")
+        return {
+            "busy_threshold": settings.busy_day,
+            "days": store.calendar(start.isoformat(), end.isoformat(), exclude),
+        }
 
     @app.post("/api/notes/{note_id}/actions", dependencies=auth, status_code=201)
     def add_actions(note_id: int, body: ActionsIn, today: date | None = None):

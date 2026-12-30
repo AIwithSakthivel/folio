@@ -28,6 +28,8 @@ Folio is Sakthi's private, self-hosted work journal. He uses it to capture wins,
 - Animate only `transform` and `opacity`. Never animate `filter: blur()`. Respect `prefers-reduced-motion`.
 - Due dates on action items (enforced in `db.py`; the UI only mirrors the rules):
   - The first date is free. Each later change needs a 10–500 character reason, with at most 3 changes (then 409). A date can't be cleared once set, and can't be set before the user's today.
+  - Dates are picked in one shared calendar component (`cal*` functions in `app.js`), never a native date input. It is used by the due chips and the add follow-up form. Counts come from `GET /api/actions/calendar` (open items, at most 62 days per request) and leave out the item being edited.
+  - A day is busy at `FOLIO_BUSY_DAY` open tasks (default 4). This only warns; it never blocks saving.
   - Groups on the Action items page come from the `bucket` field. Weeks run Monday to Sunday.
 - On-time streak: only items with a due date count, and only the current date matters. Computed on the fly, never stored.
 - "Today" is always the browser's local date, sent as `today`. The server date is only a fallback.
@@ -55,3 +57,4 @@ Folio is Sakthi's private, self-hosted work journal. He uses it to capture wins,
 2. Semantic search with local embeddings (sqlite-vec)
 3. Replace the seed data with clearly fictional examples, and maybe rename the project, since "Folio" is a crowded name
 4. "On this day" resurfacing and a monthly review prompt
+5. A two-week strip above the Action items groups, where clicking a day filters the list

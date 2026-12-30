@@ -430,6 +430,19 @@ class Store:
         with self.conn() as c:
             return [self._action_dict(r, today) for r in c.execute(sql).fetchall()]
 
+    def calendar(self, date_from: str, date_to: str, exclude: int | None = None) -> dict[str, list[dict[str, Any]]]:
+        """Open actions due in the range, grouped by day. `exclude` leaves out the one being edited."""
+        with self.conn() as c:
+            rows = c.execute(
+                "SELECT a.id, a.text, a.due, n.title AS note_title FROM actions a LEFT JOIN notes n ON n.id = a.note_id "
+                "WHERE a.done = 0 AND a.due BETWEEN ? AND ? AND a.id IS NOT ? ORDER BY a.due, a.id DESC",
+                (date_from, date_to, exclude),
+            ).fetchall()
+        days: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            days.setdefault(r["due"], []).append({"id": r["id"], "text": r["text"], "note_title": r["note_title"]})
+        return days
+
     # ---------- backup ----------
     def export_all(self) -> dict[str, Any]:
         with self.conn() as c:

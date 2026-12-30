@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=1.1.0" />
+  <link rel="stylesheet" href="/static/styles.css?v=1.2.0" />
   <script>
     // Set light or dark before first paint: the saved override, else the system setting.
     (() => {
@@ -186,7 +186,7 @@
           <div id="suggestions" class="suggestions" hidden></div>
           <form id="action-form" class="action-form">
             <input id="action-text" placeholder="Add a follow-up…" />
-            <input id="action-due" type="date" aria-label="Due date" />
+            <button class="due-field" id="action-due" type="button" aria-haspopup="dialog">Due date</button>
             <button class="btn small" type="submit">Add</button>
           </form>
         </section>
@@ -196,11 +196,22 @@
 
   <!-- Due-date popover -->
   <form id="due-pop" class="due-pop" role="dialog" aria-label="Due date" novalidate hidden>
-    <label>Due date<input type="date" id="due-date" /></label>
-    <label id="due-why">Why is the date changing?<textarea id="due-reason" rows="3" maxlength="500"></textarea></label>
+    <div id="cal">
+      <div class="cal-picks" id="cal-picks" role="group" aria-label="Quick picks"></div>
+      <div class="cal-head">
+        <button class="icon-btn" type="button" id="cal-prev" aria-label="Previous month">‹</button>
+        <span id="cal-title" aria-live="polite"></span>
+        <button class="icon-btn" type="button" id="cal-next" aria-label="Next month">›</button>
+      </div>
+      <div class="cal-grid" id="cal-grid" role="grid" aria-labelledby="cal-title"></div>
+      <div class="cal-day" id="cal-day" aria-live="polite"></div>
+      <div class="cal-legend" id="cal-legend" aria-hidden="true"></div>
+    </div>
+    <label id="due-why">Why is the date changing?<textarea id="due-reason" rows="2" maxlength="500"></textarea></label>
     <p class="muted small" id="due-help"></p>
     <p class="error" id="due-error" role="alert"></p>
     <div class="dialog-foot">
+      <button class="link" type="button" id="due-clear">No date</button>
       <button class="btn small" type="button" id="due-cancel">Cancel</button>
       <button class="btn primary small" type="submit" id="due-save">Save</button>
     </div>
@@ -233,6 +244,6 @@
 
   <script src="/static/vendor/marked.umd.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/app.js?v=1.1.0" type="module"></script>
+  <script src="/static/app.js?v=1.2.0" type="module"></script>
 </body>
 </html>

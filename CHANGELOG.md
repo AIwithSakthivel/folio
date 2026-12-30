@@ -5,6 +5,11 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+### Added
+- Due-date calendar shows how many tasks are already due each day, with quick-pick counts and a busy-day warning (`FOLIO_BUSY_DAY`, default 4).
+
 ### Changed
 - Due dates in the past are refused. Items that are already past due keep their date until you move them.
 

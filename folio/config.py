@@ -38,6 +38,7 @@ class Settings:
     llm_model: str | None
     llm_timeout: float
     owner_name: str | None = None
+    busy_day: int = 4  # open tasks due on one day before the calendar calls it busy
 
     @property
     def db_path(self) -> Path:
@@ -91,4 +92,5 @@ def load_settings() -> Settings:
         llm_model=os.environ.get("FOLIO_LLM_MODEL") or None,
         llm_timeout=float(os.environ.get("FOLIO_LLM_TIMEOUT", "90")),
         owner_name=(os.environ.get("FOLIO_NAME") or "").strip()[:40] or None,
+        busy_day=max(1, int(os.environ.get("FOLIO_BUSY_DAY") or 4)),
     )
