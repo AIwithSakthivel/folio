@@ -5,7 +5,7 @@ Folio is Sakthi's private, self-hosted work journal. He uses it to capture wins,
 ## Stack and layout
 - Python 3.10+, FastAPI, SQLite (WAL) with an FTS5 index. No ORM.
 - Frontend: plain ES-module JS + CSS in `folio/static/`. **No build step, no framework.** Keep it that way.
-- Fonts (Plus Jakarta Sans, Fraunces, Inter, JetBrains Mono, Noto Sans Tamil) and libraries (marked, DOMPurify) are vendored. The page must make **no third-party requests**.
+- Fonts (Plus Jakarta Sans, Inter, JetBrains Mono, Noto Sans Tamil) and libraries (marked, DOMPurify) are vendored. The page must make **no third-party requests**.
 - `folio/main.py`: app factory `create_app(settings)` and the API. `folio/db.py`: schema and queries. `folio/llm.py`: provider-agnostic LLM calls. `folio/config.py`: env/.env settings.
 
 ## Commands
@@ -21,14 +21,23 @@ Folio is Sakthi's private, self-hosted work journal. He uses it to capture wins,
 - AI is optional and bring-your-own (`FOLIO_LLM_PROVIDER` = openai-compatible | anthropic). AI features:
   - summaries in three styles: appraisal, weekly, lessons
   - action-item suggestions that the user reviews before anything is saved
-- Themes, set via `data-theme` on `<html>` and stored in localStorage (`folio-theme`):
-  - **Glow** (default): ambient blue light and a gradient greeting; `FOLIO_NAME` sets the name. It follows the system light/dark setting through `@media (prefers-color-scheme: light)`. In light mode the glow uses `multiply` blending, because `screen` turns colour white on a light background.
-  - **Editorial**: the original navy/gold serif look; dark only. Its stored value is `dark`, not `editorial`.
-  - **Light**: a warm parchment palette; ignores the system setting.
-  - The sidebar theme button cycles Glow → Editorial → Light. The top-bar `#theme-toggle` switches between a light and a dark look.
-- Glow typography: Plus Jakarta Sans (`--display`, headings and titles) · Inter (body) · JetBrains Mono (labels, tags, dates). Editorial and Light keep Fraunces headings.
-- Tamil text falls back to Noto Sans Tamil in all themes. Its `unicode-range` means it only downloads when Tamil text is on the page. Tamil letters are taller than Latin, so check they aren't clipped when changing heading line heights.
-- Glow theme rule: animate only `transform` and `opacity`. Never animate `filter: blur()`. Respect `prefers-reduced-motion`.
+- One theme, **Glow**: ambient blue light and a gradient greeting; `FOLIO_NAME` sets the name. The older Editorial and Light themes were removed in v1.1.0. `data-theme="glow"` stays fixed on `<html>` because the CSS selectors use it.
+- Appearance: `data-appearance="light|dark"` on `<html>`, set by an inline script in `index.html` before first paint. It follows the system unless `#theme-toggle` stores an override in localStorage (`folio-appearance`); "Match system" clears it. The palette in `:root` is dark; light rules use `html[data-appearance="light"]`. In light mode the glow uses `multiply` blending, because `screen` turns colour white on a light background.
+- Typography: Plus Jakarta Sans (`--display`, headings and titles) · Inter (body) · JetBrains Mono (labels, tags, dates).
+- Tamil text falls back to Noto Sans Tamil. Its `unicode-range` means it only downloads when Tamil text is on the page. Tamil letters are taller than Latin, so check they aren't clipped when changing heading line heights.
+- Animate only `transform` and `opacity`. Never animate `filter: blur()`. Respect `prefers-reduced-motion`.
+- Due dates on action items (enforced in `db.py`; the UI only mirrors the rules):
+  - The first date is free. Each later change needs a 10–500 character reason, with at most 3 changes (then 409). A date can't be cleared once set.
+  - Groups on the Action items page come from the `bucket` field. Weeks run Monday to Sunday.
+- On-time streak: only items with a due date count, and only the current date matters. Computed on the fly, never stored.
+- "Today" is always the browser's local date, sent as `today`. The server date is only a fallback.
+
+## Data model (SQLite, `folio/db.py`)
+- `notes`, `note_tags`, and `notes_fts` (full-text index, updated by `_reindex`).
+- `actions`: `due`, `original_due` (first date ever set), `due_changes` (0–3), `done`, `done_at` (UTC timestamp), `done_on` (the user's local date), `source` (`manual` | `ai`).
+- `action_due_changes`: one row per due-date change (`old_due`, `new_due`, `reason`, `changed_at`).
+- Migrations: `Store._migrate` runs on every start and must stay safe to re-run. Add new `actions` columns to both `SCHEMA` and `ACTION_COLUMNS`.
+- Export format is version 2. Import must keep accepting version 1.
 
 ## Releases and versioning
 - Semantic versioning. The version lives in both `pyproject.toml` and `folio/__init__.py`; keep them in sync.

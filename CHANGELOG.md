@@ -6,13 +6,20 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 ## [Unreleased]
 
 ### Added
-- Glow theme with ambient blue light, now the default. The sidebar theme button cycles Glow, Editorial (the original dark look) and Light; the top-bar button switches between a light and a dark look.
-- Light variant of Glow. Glow follows the system's light/dark setting and is now the default on both; the parchment Light theme and Editorial stay available and ignore the system setting.
+- Due-date rules for action items. The first date is free; after that a date can be changed at most 3 times, each time with a reason, and it can't be removed. Every change is kept in a history you can open from the item.
+- Action items page grouped into Past due, This week, Future, No date and Completed, with a due-date popover on each item (also inside entries).
+- On-time streak: how many dated action items in a row were finished by their due date. Shown on the home page and the Action items page, with the number missed this month.
+- Glow, the new look: ambient blue light behind frosted glass, in dark and light.
 - Optional `FOLIO_NAME` to personalise the greeting, shown only after sign-in.
 
 ### Changed
-- Glow theme typography: Plus Jakarta Sans headings with Inter body; Tamil text renders in Noto Sans Tamil.
+- Appearance follows the system light/dark setting. The top-bar button overrides it, and "Match system" in the sidebar clears the override. Theme choices saved by older versions are dropped.
+- Typography: Plus Jakarta Sans headings with Inter body; Tamil text renders in Noto Sans Tamil.
 - The greeting is now the page headline, with the date above it.
+- Existing databases are upgraded automatically on first start. The export format is now version 2; version 1 files can still be imported.
+
+### Removed
+- The Editorial and Light (parchment) themes, the sidebar Theme button and the Fraunces font.
 
 ### Fixed
 - `scripts/install-macos.sh` waits for the old service to stop before starting the new one, so updates no longer fail with "Bootstrap failed: 5".

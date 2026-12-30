@@ -14,7 +14,7 @@ It is not a calendar and not a diary. It's one timeline of entries you can searc
 - **Shelves and tags.** File entries under work, personal, thoughts, learning or reflection (or your own shelf), then tag them freely.
 - **Instant full-text search.** SQLite FTS5 with prefix matching, relevance ranking and highlighted snippets.
 - **Date ranges.** Past week, month, quarter, year to date or a custom range. Click any day in the activity heatmap to jump to it.
-- **Action items.** Follow-ups live inside entries, with due dates and one view across all of them.
+- **Action items.** Follow-ups live inside entries, and one page groups them by past due, this week and later. A due date can move at most three times, each time with a reason, and an on-time streak shows how well you keep to them.
 - **✦ AI (optional, bring your own model):**
   - *Distill*: turn whatever is in view into an appraisal draft, a weekly recap, or recurring lessons. The output cites the entries it used, and you can save it as a new entry.
   - *Suggest follow-ups*: pull action items out of an entry. You review them before anything is added.

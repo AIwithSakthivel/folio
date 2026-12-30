@@ -4,7 +4,7 @@
   "description": "A private record of the work worth remembering.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#060914",
-  "theme_color": "#060914",
+  "background_color": "#0d0e12",
+  "theme_color": "#0d0e12",
   "icons": [{ "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
 }

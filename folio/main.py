@@ -17,16 +17,14 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import __version__, llm
 from .config import Settings, load_settings
-from .db import Store, dumps
+from .db import ActionRuleError, Store, dumps
 
 STATIC = Path(__file__).parent / "static"
 
 
 # ---------- request models ----------
 def _check_date(v: str | None) -> str | None:
-    if v:
-        date.fromisoformat(v)
-    return v
+    return date.fromisoformat(v).isoformat() if v else v
 
 
 class NoteIn(BaseModel):
@@ -85,7 +83,14 @@ class ActionsIn(BaseModel):
 class ActionPatch(BaseModel):
     text: str | None = Field(default=None, max_length=500)
     due: str | None = None
+    due_reason: str | None = None  # length is checked with the other due-date rules, in db.py
     done: bool | None = None
+    today: str | None = None  # the client's local date
+
+    @field_validator("due", "today")
+    @classmethod
+    def _valid_dates(cls, v):
+        return _check_date(v)
 
 
 class LoginIn(BaseModel):
@@ -192,8 +197,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.create_note(note.model_dump())
 
     @app.get("/api/notes/{note_id}", dependencies=auth)
-    def get_note(note_id: int):
-        return store.get_note(note_id) or _404()
+    def get_note(note_id: int, today: date | None = None):
+        return store.get_note(note_id, _day(today)) or _404()
 
     @app.patch("/api/notes/{note_id}", dependencies=auth)
     def update_note(note_id: int, patch: NotePatch):
@@ -204,24 +209,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": store.delete_note(note_id) or _404()}
 
     @app.get("/api/meta", dependencies=auth)
-    def meta():
-        return {"tags": store.tags(), "categories": store.categories(), "stats": store.stats()}
+    def meta(today: date | None = None):
+        return {"tags": store.tags(), "categories": store.categories(), "stats": store.stats(_day(today))}
 
     # ----- action items -----
     @app.get("/api/actions", dependencies=auth)
-    def list_actions(all: bool = False):
-        return store.list_actions(only_open=not all)
+    def list_actions(all: bool = False, today: date | None = None):
+        return store.list_actions(only_open=not all, today=_day(today))
 
     @app.post("/api/notes/{note_id}/actions", dependencies=auth, status_code=201)
-    def add_actions(note_id: int, body: ActionsIn):
+    def add_actions(note_id: int, body: ActionsIn, today: date | None = None):
         if not store.get_note(note_id):
             _404()
         source = "ai" if body.source == "ai" else "manual"
-        return store.add_actions(note_id, [i.model_dump() for i in body.items], source)
+        return store.add_actions(note_id, [i.model_dump() for i in body.items], source, _day(today))
 
     @app.patch("/api/actions/{action_id}", dependencies=auth)
     def update_action(action_id: int, patch: ActionPatch):
-        return store.update_action(action_id, patch.model_dump(exclude_unset=True)) or _404()
+        try:
+            return store.update_action(action_id, patch.model_dump(exclude_unset=True)) or _404()
+        except ActionRuleError as e:
+            raise HTTPException(e.status, str(e)) from e
+
+    @app.get("/api/actions/{action_id}/history", dependencies=auth)
+    def action_history(action_id: int):
+        history = store.action_history(action_id)
+        return _404() if history is None else history
 
     @app.delete("/api/actions/{action_id}", dependencies=auth)
     def delete_action(action_id: int):
@@ -267,7 +280,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             count = store.import_all(json.loads(await file.read()))
-        except (ValueError, KeyError) as e:
+        except (ValueError, KeyError, TypeError) as e:
             raise HTTPException(400, f"Import failed: {e}") from e
         return {"imported": count}
 
@@ -289,6 +302,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
+
+
+def _day(d: date | None) -> str | None:
+    """The client's local date for the store, which falls back to the server's date."""
+    return d.isoformat() if d else None
 
 
 def _404():

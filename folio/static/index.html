@@ -3,8 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0d0e12" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f6f7fb" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0d0e12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Folio</title>
@@ -13,22 +12,23 @@
   <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css?v=1.0.1-glow-type" />
+  <link rel="stylesheet" href="/static/styles.css?v=1.1.0-1" />
   <script>
-    // Set the theme before first paint. "dark" is the Editorial theme.
-    // Glow is the default and follows the system's light/dark setting in CSS.
+    // Set light or dark before first paint: the saved override, else the system setting.
     (() => {
-      let saved = null;
-      try { saved = localStorage.getItem("folio-theme"); } catch (e) {}
-      if (saved === "editorial") saved = "dark";
-      document.documentElement.dataset.theme = ["glow", "dark", "light"].includes(saved) ? saved : "glow";
+      let mode = null;
+      try {
+        localStorage.removeItem("folio-theme"); // left over from the old Editorial and Light themes
+        mode = localStorage.getItem("folio-appearance");
+      } catch (e) {}
+      if (mode !== "light" && mode !== "dark") mode = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      document.documentElement.dataset.appearance = mode;
+      document.querySelector('meta[name="theme-color"]').content = mode === "light" ? "#f6f7fb" : "#0d0e12";
     })();
   </script>
 </head>
 <body>
-  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="glow" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-  <div class="grain" aria-hidden="true"></div>
 
   <!-- Sign in -->
   <main id="login" class="login" hidden>
@@ -77,7 +77,7 @@
         <div class="side-links">
           <a href="/api/export" id="export-link">Export</a>
           <label class="link">Import<input type="file" id="import-file" accept="application/json" hidden /></label>
-          <button class="link" id="theme-btn" title="Switch theme">Theme</button>
+          <button class="link" id="match-system" title="Follow the system light or dark setting" hidden>Match system</button>
           <button class="link" id="logout" hidden>Sign out</button>
         </div>
       </footer>
@@ -106,7 +106,7 @@
           </select>
         </div>
         <button class="btn ai" id="summarize-btn" title="Summarize the entries in view">✦ <span>Summarize</span></button>
-        <button class="icon-btn glass theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Switch theme">☀</button>
+        <button class="icon-btn glass theme-toggle" id="theme-toggle" type="button" aria-label="Switch between light and dark">☀</button>
       </header>
 
       <section class="hero">
@@ -117,6 +117,7 @@
         <div class="stats">
           <div class="stat"><b id="stat-total">0</b><span>entries</span></div>
           <div class="stat"><b id="stat-streak">0</b><span>week streak</span></div>
+          <div class="stat" title="Action items finished by their due date, in a row"><b id="stat-ontime">0</b><span>on-time streak</span></div>
           <div class="stat"><b id="stat-open">0</b><span>open actions</span></div>
         </div>
       </section>
@@ -193,10 +194,22 @@
     </div>
   </aside>
 
+  <!-- Due-date popover -->
+  <form id="due-pop" class="due-pop" role="dialog" aria-label="Due date" novalidate hidden>
+    <label>Due date<input type="date" id="due-date" /></label>
+    <label id="due-why">Why is the date changing?<textarea id="due-reason" rows="3" maxlength="500"></textarea></label>
+    <p class="muted small" id="due-help"></p>
+    <p class="error" id="due-error" role="alert"></p>
+    <div class="dialog-foot">
+      <button class="btn small" type="button" id="due-cancel">Cancel</button>
+      <button class="btn primary small" type="submit" id="due-save">Save</button>
+    </div>
+  </form>
+
   <!-- Summary dialog -->
   <dialog id="summary-dialog" class="dialog glass">
     <form method="dialog" class="dialog-head">
-      <h2 class="serif">✦ Distill</h2>
+      <h2>✦ Distill</h2>
       <button class="icon-btn" aria-label="Close">✕</button>
     </form>
     <div class="dialog-body">
@@ -220,6 +233,6 @@
 
   <script src="/static/vendor/marked.umd.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/app.js?v=1.0.1-glow-type" type="module"></script>
+  <script src="/static/app.js?v=1.1.0-1" type="module"></script>
 </body>
 </html>

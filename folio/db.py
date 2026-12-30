@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -42,14 +42,46 @@ CREATE TABLE IF NOT EXISTS actions (
     done        INTEGER NOT NULL DEFAULT 0,
     source      TEXT    NOT NULL DEFAULT 'manual',   -- 'manual' | 'ai'
     created_at  TEXT    NOT NULL,
-    done_at     TEXT
+    done_at     TEXT,
+    original_due TEXT,                               -- the first due date ever set
+    due_changes INTEGER NOT NULL DEFAULT 0,
+    done_on     TEXT                                 -- the user's local date when it was completed
 );
 CREATE INDEX IF NOT EXISTS idx_actions_note ON actions(note_id);
+
+CREATE TABLE IF NOT EXISTS action_due_changes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    action_id   INTEGER NOT NULL REFERENCES actions(id) ON DELETE CASCADE,
+    old_due     TEXT    NOT NULL,
+    new_due     TEXT    NOT NULL,
+    reason      TEXT    NOT NULL,
+    changed_at  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_due_changes_action ON action_due_changes(action_id);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     title, body, tags, tokenize = 'porter unicode61'
 );
 """
+
+# Columns added to `actions` after v1.0: older databases get them on startup.
+ACTION_COLUMNS = {
+    "original_due": "TEXT",
+    "due_changes": "INTEGER NOT NULL DEFAULT 0",
+    "done_on": "TEXT",
+}
+
+MAX_DUE_CHANGES = 3
+REASON_MIN, REASON_MAX = 10, 500
+
+
+class ActionRuleError(Exception):
+    """A due-date rule was broken. `status` is the HTTP status to answer with."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
 
 TAG_RE = re.compile(r"[^a-z0-9\-_/.+]+")
 
@@ -81,6 +113,17 @@ class Store:
         self.path = path
         with self.conn() as c:
             c.executescript(SCHEMA)
+            self._migrate(c)
+
+    @staticmethod
+    def _migrate(c: sqlite3.Connection) -> None:
+        """Bring a pre-1.1 database up to date. Safe to run on every start."""
+        have = {r["name"] for r in c.execute("PRAGMA table_info(actions)")}
+        for name, decl in ACTION_COLUMNS.items():
+            if name not in have:
+                c.execute(f"ALTER TABLE actions ADD COLUMN {name} {decl}")
+        c.execute("UPDATE actions SET original_due = due WHERE original_due IS NULL AND due IS NOT NULL")
+        c.execute("UPDATE actions SET done_on = substr(done_at, 1, 10) WHERE done = 1 AND done_on IS NULL")
 
     @contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
@@ -181,7 +224,7 @@ class Store:
             c.execute("DELETE FROM notes_fts WHERE rowid = ?", (note_id,))
             return cur.rowcount > 0
 
-    def get_note(self, note_id: int) -> dict[str, Any] | None:
+    def get_note(self, note_id: int, today: str | None = None) -> dict[str, Any] | None:
         with self.conn() as c:
             row = c.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
             if not row:
@@ -190,7 +233,7 @@ class Store:
             note["pinned"] = bool(note["pinned"])
             note["tags"] = self._tags_for(c, [note_id])[note_id]
             note["actions"] = [
-                self._action_dict(r)
+                self._action_dict(r, today)
                 for r in c.execute(
                     "SELECT * FROM actions WHERE note_id = ? ORDER BY done, id", (note_id,)
                 ).fetchall()
@@ -265,8 +308,11 @@ class Store:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def stats(self) -> dict[str, Any]:
+    def stats(self, today: str | None = None) -> dict[str, Any]:
         with self.conn() as c:
+            dated = c.execute(
+                "SELECT id, due, done, done_on, done_at FROM actions WHERE due IS NOT NULL"
+            ).fetchall()
             total = c.execute("SELECT COUNT(*) FROM notes").fetchone()[0]
             open_actions = c.execute("SELECT COUNT(*) FROM actions WHERE done = 0").fetchone()[0]
             days = [
@@ -282,16 +328,25 @@ class Store:
                     "WHERE note_date >= date('now', '-371 days') GROUP BY note_date"
                 ).fetchall()
             ]
-        return {"total_notes": total, "open_actions": open_actions, "week_streak": _week_streak(days), "heatmap": heat}
+        return {
+            "total_notes": total,
+            "open_actions": open_actions,
+            "week_streak": _week_streak(days),
+            **_ontime_stats(dated, today or date.today().isoformat()),
+            "heatmap": heat,
+        }
 
     # ---------- actions ----------
     @staticmethod
-    def _action_dict(r: sqlite3.Row) -> dict[str, Any]:
+    def _action_dict(r: sqlite3.Row, today: str | None = None) -> dict[str, Any]:
         d = dict(r)
         d["done"] = bool(d["done"])
+        d["changes_left"] = max(0, MAX_DUE_CHANGES - d["due_changes"])
+        d["locked"] = d["changes_left"] == 0
+        d["bucket"] = _bucket(d["done"], d["due"], today or date.today().isoformat())
         return d
 
-    def add_actions(self, note_id: int | None, items: list[dict[str, Any]], source: str = "manual") -> list[dict[str, Any]]:
+    def add_actions(self, note_id: int | None, items: list[dict[str, Any]], source: str = "manual", today: str | None = None) -> list[dict[str, Any]]:
         ts = now_iso()
         out = []
         with self.conn() as c:
@@ -300,35 +355,67 @@ class Store:
                 if not text:
                     continue
                 cur = c.execute(
-                    "INSERT INTO actions(note_id, text, due, source, created_at) VALUES (?,?,?,?,?)",
-                    (note_id, text[:500], it.get("due") or None, source, ts),
+                    "INSERT INTO actions(note_id, text, due, original_due, source, created_at) VALUES (?,?,?,?,?,?)",
+                    (note_id, text[:500], it.get("due") or None, it.get("due") or None, source, ts),
                 )
-                out.append(self._action_dict(c.execute("SELECT * FROM actions WHERE id = ?", (cur.lastrowid,)).fetchone()))
+                out.append(self._action_dict(c.execute("SELECT * FROM actions WHERE id = ?", (cur.lastrowid,)).fetchone(), today))
         return out
 
     def update_action(self, action_id: int, data: dict[str, Any]) -> dict[str, Any] | None:
+        """Update text, done and due. Raises ActionRuleError if a due-date rule is broken.
+
+        `today` in data is the user's local date; it is stored as `done_on` on completion.
+        """
+        today = data.get("today") or date.today().isoformat()
         with self.conn() as c:
+            c.execute("BEGIN IMMEDIATE")  # two edits at once must not both use the last change
             row = c.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone()
             if not row:
                 return None
-            done = data.get("done", bool(row["done"]))
+            due, original_due, changes = row["due"], row["original_due"], row["due_changes"]
+            if "due" in data:
+                new = data["due"] or None
+                if due is None:  # the first date is free
+                    due, original_due = new, original_due or new
+                else:
+                    reason = _check_due_change(due, new, changes, data.get("due_reason"))
+                    c.execute(
+                        "INSERT INTO action_due_changes(action_id, old_due, new_due, reason, changed_at) VALUES (?,?,?,?,?)",
+                        (action_id, due, new, reason, now_iso()),
+                    )
+                    due, changes = new, changes + 1
+            done = bool(row["done"]) if data.get("done") is None else data["done"]
             c.execute(
-                "UPDATE actions SET text = ?, due = ?, done = ?, done_at = ? WHERE id = ?",
+                "UPDATE actions SET text = ?, due = ?, original_due = ?, due_changes = ?, done = ?, done_at = ?, done_on = ? "
+                "WHERE id = ?",
                 (
                     (data.get("text") or row["text"]).strip(),
-                    data["due"] if "due" in data else row["due"],
-                    int(bool(done)),
+                    due,
+                    original_due,
+                    changes,
+                    int(done),
                     (row["done_at"] or now_iso()) if done else None,
+                    (row["done_on"] or today) if done else None,
                     action_id,
                 ),
             )
-            return self._action_dict(c.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone())
+            return self._action_dict(c.execute("SELECT * FROM actions WHERE id = ?", (action_id,)).fetchone(), today)
+
+    def action_history(self, action_id: int) -> list[dict[str, Any]] | None:
+        with self.conn() as c:
+            if not c.execute("SELECT 1 FROM actions WHERE id = ?", (action_id,)).fetchone():
+                return None
+            rows = c.execute(
+                "SELECT id, old_due, new_due, reason, changed_at FROM action_due_changes WHERE action_id = ? ORDER BY id",
+                (action_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def delete_action(self, action_id: int) -> bool:
         with self.conn() as c:
             return c.execute("DELETE FROM actions WHERE id = ?", (action_id,)).rowcount > 0
 
-    def list_actions(self, only_open: bool = True) -> list[dict[str, Any]]:
+    def list_actions(self, only_open: bool = True, today: str | None = None) -> list[dict[str, Any]]:
         sql = (
             "SELECT a.*, n.title AS note_title, n.note_date FROM actions a "
             "LEFT JOIN notes n ON n.id = a.note_id "
@@ -336,7 +423,7 @@ class Store:
             + "ORDER BY a.done, COALESCE(a.due, '9999'), a.id DESC"
         )
         with self.conn() as c:
-            return [self._action_dict(r) for r in c.execute(sql).fetchall()]
+            return [self._action_dict(r, today) for r in c.execute(sql).fetchall()]
 
     # ---------- backup ----------
     def export_all(self) -> dict[str, Any]:
@@ -344,28 +431,121 @@ class Store:
             notes = [dict(r) for r in c.execute("SELECT * FROM notes ORDER BY id").fetchall()]
             tags = self._tags_for(c, [n["id"] for n in notes])
             actions = [dict(r) for r in c.execute("SELECT * FROM actions ORDER BY id").fetchall()]
+            changes = [dict(r) for r in c.execute("SELECT * FROM action_due_changes ORDER BY id").fetchall()]
         for n in notes:
             n["tags"] = tags.get(n["id"], [])
-        return {"format": "folio-export", "version": 1, "exported_at": now_iso(), "notes": notes, "actions": actions}
+        return {
+            "format": "folio-export",
+            "version": 2,
+            "exported_at": now_iso(),
+            "notes": notes,
+            "actions": actions,
+            "action_due_changes": changes,
+        }
 
     def import_all(self, payload: dict[str, Any]) -> int:
-        """Append notes (and their actions) from an export. Returns the number of notes imported."""
+        """Append notes (and their actions) from a v1 or v2 export. Returns the number of notes imported."""
         if payload.get("format") != "folio-export":
             raise ValueError("Not a Folio export file")
+        if payload.get("version", 1) not in (1, 2):
+            raise ValueError("This export was made by a newer version of Folio")
+        # read everything that can be malformed before writing anything
+        history: dict[int, list[tuple[str, ...]]] = {}
+        for h in payload.get("action_due_changes", []):
+            history.setdefault(h["action_id"], []).append(
+                (_iso_day(h["old_due"]), _iso_day(h["new_due"]), str(h["reason"]), str(h["changed_at"]))
+            )
+        actions = [(a, _imported_action(a)) for a in payload.get("actions", [])]
+
         id_map: dict[int, int] = {}
         for n in payload.get("notes", []):
             created = self.create_note(n)
             id_map[n["id"]] = created["id"]
-        by_note: dict[int, list[dict[str, Any]]] = {}
-        for a in payload.get("actions", []):
-            if a.get("note_id") in id_map:
-                by_note.setdefault(id_map[a["note_id"]], []).append(a)
-        for nid, items in by_note.items():
-            saved = self.add_actions(nid, items, source="manual")
-            for s, orig in zip(saved, items):
-                if orig.get("done"):
-                    self.update_action(s["id"], {"done": True})
+        with self.conn() as c:
+            for a, row in actions:
+                if a.get("note_id") not in id_map:
+                    continue
+                cols = {"note_id": id_map[a["note_id"]], **row}
+                cur = c.execute(
+                    f"INSERT INTO actions({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", list(cols.values())
+                )
+                c.executemany(
+                    "INSERT INTO action_due_changes(action_id, old_due, new_due, reason, changed_at) VALUES (?,?,?,?,?)",
+                    [(cur.lastrowid, *h) for h in history.get(a.get("id"), [])],
+                )
         return len(id_map)
+
+
+def _iso_day(v: str) -> str:
+    return date.fromisoformat(v).isoformat()
+
+
+def _imported_action(a: dict[str, Any]) -> dict[str, Any]:
+    """Columns for an exported action. v1 files have no original_due, due_changes or done_on."""
+    done = bool(a.get("done"))
+    due = _iso_day(a["due"]) if a.get("due") else None
+    done_at = (a.get("done_at") or now_iso()) if done else None
+    return {
+        "text": str(a["text"]).strip()[:500],
+        "due": due,
+        "original_due": _iso_day(a["original_due"]) if a.get("original_due") else due,
+        "due_changes": min(max(int(a.get("due_changes") or 0), 0), MAX_DUE_CHANGES),
+        "done": int(done),
+        "done_at": done_at,
+        "done_on": _iso_day(a.get("done_on") or done_at[:10]) if done_at else None,
+        "source": "ai" if a.get("source") == "ai" else "manual",
+        "created_at": a.get("created_at") or now_iso(),
+    }
+
+
+def _check_due_change(old: str, new: str | None, changes: int, reason: str | None) -> str:
+    """Apply the rules for changing an existing due date. Returns the trimmed reason."""
+    if new is None:
+        raise ActionRuleError(400, "A due date can't be removed once it is set.")
+    if new == old:
+        raise ActionRuleError(400, "That is already the due date.")
+    if changes >= MAX_DUE_CHANGES:
+        raise ActionRuleError(409, f"Due date is locked after {MAX_DUE_CHANGES} changes.")
+    reason = (reason or "").strip()
+    if not REASON_MIN <= len(reason) <= REASON_MAX:
+        raise ActionRuleError(400, f"Say why the date is changing ({REASON_MIN}–{REASON_MAX} characters).")
+    return reason
+
+
+def _bucket(done: bool, due: str | None, today: str) -> str:
+    """Group for the Action items page. Weeks run Monday to Sunday."""
+    if done:
+        return "completed"
+    if due is None:
+        return "no_date"
+    if due < today:
+        return "past_due"
+    t = date.fromisoformat(today)
+    sunday = t + timedelta(days=6 - t.weekday())
+    return "this_week" if due <= sunday.isoformat() else "future"
+
+
+def _ontime_stats(rows: list[sqlite3.Row], today: str) -> dict[str, int]:
+    """On-time streak and misses this month, from every action that has a due date.
+
+    Done items resolve on `done_on`; open past-due items are misses that resolve on `due`.
+    On the same day an open miss comes last, because it only becomes a miss when the day ends.
+    """
+    resolved = []
+    for r in rows:
+        if r["done"]:
+            if r["done_on"]:
+                resolved.append(((r["done_on"], 0, r["done_at"] or "", r["id"]), r["done_on"] <= r["due"]))
+        elif r["due"] < today:
+            resolved.append(((r["due"], 1, "", r["id"]), False))
+    resolved.sort(reverse=True)
+    streak = 0
+    for _, on_time in resolved:
+        if not on_time:
+            break
+        streak += 1
+    missed = sum(1 for key, on_time in resolved if not on_time and key[0][:7] == today[:7])
+    return {"ontime_streak": streak, "missed_this_month": missed}
 
 
 def _excerpt(body: str, n: int = 220) -> str:
@@ -390,8 +570,6 @@ def _week_streak(days: list[str]) -> int:
     weeks = {date.fromisoformat(d).isocalendar()[:2] for d in days}
     today = date.today()
     cur = today.isocalendar()[:2]
-    from datetime import timedelta
-
     probe = today
     if cur not in weeks:  # allow the streak to continue if you haven't written yet this week
         probe = today - timedelta(days=7)

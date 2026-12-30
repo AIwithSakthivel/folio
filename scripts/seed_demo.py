@@ -22,6 +22,10 @@ ENTRIES = [
               "## Lessons learned\n- Freeze the eval set *before* the last sprint — we moved the goalposts twice\n- Pair with the customer's DBA earlier; schema quirks cost us a week\n\n"
               "## Next\n- Write up the caching design for the team wiki\n- Ask for the customer's feedback on accuracy by Dec 20",
          actions=[("Write up the schema-cache design for the wiki", None, True), ("Collect customer feedback on accuracy", ago(-12), False)]),
+    dict(title="Quarter-end follow-ups", category="work", note_date=ago(2), tags=["planning"],
+         body="Loose ends to close before the quarter does.",
+         actions=[("Send the capacity estimate", ago(3), False), ("Review the onboarding notebook", D.isoformat(), False),
+                  ("Draft the Q1 eval plan", (D + timedelta(days=6 - D.weekday())).isoformat(), False), ("Plan the team offsite", ago(-25), False)]),
     dict(title="Week 49 reflection", category="reflection", note_date=ago(1), tags=["weekly"],
          body="## Done\n- Release retro, eval dashboard v2\n\n## Went well\n- Mornings blocked for deep work actually worked\n\n## Could be better\n- Too many context switches on Thursday\n\n## Next week\n- Draft the benchmark section of the paper"),
     dict(title="Learned: schema linking beats bigger prompts", category="learning", note_date=ago(6), tags=["research", "nl2sql"],
@@ -39,6 +43,8 @@ ENTRIES = [
     dict(title="October planning with the product lead", category="work", note_date=ago(48), tags=["planning"],
          body="## Agreed\n- Accuracy over breadth for Q4\n- One new capability, not three\n\n## Open questions\n- Who owns the eval set long term?"),
     dict(title="Paper accepted at workshop", category="work", note_date=ago(70), pinned=True, tags=["research", "paper"],
+         actions=[("Send thank-you note to co-authors", ago(66), ago(67)), ("Submit camera-ready version", ago(60), ago(60)),
+                  ("Book workshop travel", ago(41), ago(38)), ("Prepare the poster", ago(31), ago(33)), ("Share slides internally", ago(28), ago(28))],
          body="## Wins\n- Accepted on first submission\n\n## Lessons learned\n- Reviewers loved the error analysis section — lead with it next time"),
 ]
 
@@ -54,8 +60,8 @@ def main() -> None:
         note = store.create_note(e)
         saved = store.add_actions(note["id"], [{"text": t, "due": d} for t, d, _ in actions], source="manual")
         for s, (_, _, done) in zip(saved, actions):
-            if done:
-                store.update_action(s["id"], {"done": True})
+            if done:  # True, or the day it was finished
+                store.update_action(s["id"], {"done": True, "today": done if isinstance(done, str) else None})
     print(f"Seeded {len(ENTRIES) + len(extra)} entries into {data / 'folio.db'}")
 
 

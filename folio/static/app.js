@@ -7,6 +7,7 @@ const state = {
   view: "all", // all | pinned | actions
   q: "", category: "", tag: "", from: "", to: "",
   notes: [],
+  actions: [],
   meta: { tags: [], categories: [], stats: {} },
   showDoneActions: false,
 };
@@ -57,47 +58,34 @@ function toast(msg, err = false) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), 2800);
 }
 
-// ---------------- theme ----------------
-// Glow (the default) follows the system appearance. "dark" is the original
-// Editorial look and "light" is parchment; both ignore the system setting.
+// ---------------- appearance ----------------
+// Follows the system unless the top-bar toggle set an override. index.html applies
+// the same choice before first paint.
 const systemLight = matchMedia("(prefers-color-scheme: light)");
-const THEMES = {
-  glow: { label: "Glow", dark: "#0d0e12", light: "#f6f7fb" },
-  dark: { label: "Editorial", dark: "#060914", light: "#060914" },
-  light: { label: "Light", dark: "#f6f2ea", light: "#f6f2ea" },
-};
-const looksLight = (theme) => theme === "light" || (theme === "glow" && systemLight.matches);
-let lastDark = "glow", lastLight = "glow";
-function applyTheme(theme) {
-  const next = THEMES[theme] ? theme : "glow";
-  const isLight = looksLight(next);
-  if (isLight) lastLight = next; else lastDark = next;
-  document.documentElement.dataset.theme = next;
-  for (const mode of ["dark", "light"]) {
-    $(`meta[name="theme-color"][media*="${mode}"]`).content = THEMES[next][mode];
-  }
+let override = null;
+try { override = localStorage.getItem("folio-appearance"); } catch (e) {}
+if (override !== "light" && override !== "dark") override = null;
+
+function applyAppearance() {
+  const mode = override || (systemLight.matches ? "light" : "dark");
+  const to = mode === "light" ? "dark" : "light";
+  document.documentElement.dataset.appearance = mode;
+  $('meta[name="theme-color"]').content = mode === "light" ? "#f6f7fb" : "#0d0e12";
   const btn = $("#theme-toggle");
-  const to = isLight ? "dark" : "light";
-  btn.textContent = isLight ? "☾" : "☀";
+  btn.textContent = mode === "light" ? "☾" : "☀";
   btn.title = `Switch to ${to} mode`;
   btn.setAttribute("aria-label", btn.title);
-  $("#theme-btn").textContent = `Theme: ${THEMES[next].label}`;
+  $("#match-system").hidden = !override;
 }
-function chooseTheme(theme) {
-  applyTheme(theme);
-  try { localStorage.setItem("folio-theme", theme); } catch (e) {}
+function setOverride(mode) {
+  override = mode;
+  try { mode ? localStorage.setItem("folio-appearance", mode) : localStorage.removeItem("folio-appearance"); } catch (e) {}
+  applyAppearance();
 }
-applyTheme(document.documentElement.dataset.theme);
-systemLight.addEventListener("change", () => applyTheme(document.documentElement.dataset.theme));
-$("#theme-toggle").addEventListener("click", () => {
-  // Go back to the last theme with the opposite look, if it still has that look.
-  if (looksLight(document.documentElement.dataset.theme)) chooseTheme(looksLight(lastDark) ? "dark" : lastDark);
-  else chooseTheme(looksLight(lastLight) ? lastLight : "light");
-});
-$("#theme-btn").addEventListener("click", () => {
-  const names = Object.keys(THEMES);
-  chooseTheme(names[(names.indexOf(document.documentElement.dataset.theme) + 1) % names.length]);
-});
+applyAppearance();
+systemLight.addEventListener("change", applyAppearance);
+$("#theme-toggle").addEventListener("click", () => setOverride(document.documentElement.dataset.appearance === "light" ? "dark" : "light"));
+$("#match-system").addEventListener("click", () => setOverride(null));
 
 async function api(path, opts = {}) {
   const init = { credentials: "same-origin", ...opts, headers: { ...(opts.headers || {}) } };
@@ -163,10 +151,12 @@ function paintHeader() {
 async function refresh() { await Promise.all([loadMeta(), loadList()]); }
 
 async function loadMeta() {
-  state.meta = await api("/api/meta");
+  state.meta = await api(`/api/meta?today=${localISO()}`);
   const { stats, categories, tags } = state.meta;
   $("#stat-total").textContent = stats.total_notes;
   $("#stat-streak").textContent = stats.week_streak;
+  $("#stat-ontime").textContent = stats.ontime_streak;
+  paintOntime();
   $("#stat-open").textContent = stats.open_actions;
   $("#count-all").textContent = stats.total_notes || "";
   $("#count-actions").textContent = stats.open_actions || "";
@@ -265,23 +255,53 @@ function renderList() {
   }).join("");
 }
 
+const ACTION_GROUPS = [["past_due", "Past due"], ["this_week", "This week"], ["future", "Future"], ["no_date", "No date"], ["completed", "Completed"]];
+
 async function renderActionsView() {
-  const items = await api(`/api/actions${state.showDoneActions ? "?all=true" : ""}`);
-  const today = localISO();
-  $("#list").innerHTML = `<div class="month-label" style="margin:28px 0 14px"><h2 class="view-title">Action items</h2>
-      <span><button class="link" id="toggle-done">${state.showDoneActions ? "Hide completed" : "Show completed"}</button></span></div>
-    ${items.length ? `<ul class="action-list">${items.map((a) => actionRowHTML(a, today, true)).join("")}</ul>`
-      : `<div class="empty"><h3>All clear.</h3><p>Follow-ups you add inside entries collect here.</p></div>`}`;
+  const actions = await api(`/api/actions?all=true&today=${localISO()}`);
+  if (state.view !== "actions") return;
+  closeDue();
+  state.actions = actions;
+  const groups = ACTION_GROUPS.map(([key, label]) => {
+    const items = actions.filter((a) => a.bucket === key);
+    if (!items.length && key !== "past_due") return "";
+    const collapsed = key === "completed" && !state.showDoneActions;
+    const toggle = key === "completed" ? `<button class="link" id="toggle-done">${collapsed ? "Show" : "Hide"} completed</button>` : "";
+    return `<section class="a-group ${key}"><h3 class="a-group-head">${label} <b>${items.length}</b>${toggle}</h3>
+      ${!items.length ? `<p class="muted small">Nothing overdue 🎉</p>` : collapsed ? "" : `<ul class="action-list">${items.map((a) => actionRowHTML(a, true)).join("")}</ul>`}</section>`;
+  }).join("");
+  $("#list").innerHTML = `<div class="month-label" style="margin:28px 0 8px"><h2 class="view-title">Action items</h2></div>
+    <p class="ontime-line" id="ontime-line"></p>
+    ${actions.length ? groups : `<div class="empty"><h3>All clear.</h3><p>Follow-ups you add inside entries collect here.</p></div>`}`;
+  paintOntime();
 }
 
-function actionRowHTML(a, today = localISO(), withNote = false) {
-  const overdue = a.due && !a.done && a.due < today;
+function paintOntime() {
+  const el = $("#ontime-line"), s = state.meta.stats;
+  if (el && s.ontime_streak !== undefined) el.innerHTML = `On-time streak <b>${s.ontime_streak}</b> · missed this month <b>${s.missed_this_month}</b>`;
+}
+
+const fmtDue = (s) => fmtDay(s, { day: "numeric", month: "short", ...(s.slice(0, 4) === localISO().slice(0, 4) ? {} : { year: "numeric" }) });
+function dueLabel(a) {
+  if (!a.due) return "Set date";
+  const days = Math.round((parseDay(a.due) - parseDay(localISO())) / 864e5);
+  if (a.bucket === "past_due") return `${-days} ${days === -1 ? "day" : "days"} overdue`;
+  if (a.bucket === "this_week") return days === 0 ? "Today" : days === 1 ? "Tomorrow" : fmtDay(a.due, { weekday: "long" });
+  return fmtDue(a.due);
+}
+
+function actionRowHTML(a, withNote = false) {
+  const tip = a.locked ? "Due date locked after 3 changes" : a.due ? `Due ${fmtDue(a.due)}. Click to change` : "Set a due date";
+  const chip = a.due || !a.done ? `<button type="button" class="due-chip ${a.bucket}" data-due="${a.id}" title="${esc(tip)}" aria-label="${esc(`${dueLabel(a)}. ${tip}`)}">${a.locked ? "🔒 " : ""}${dueLabel(a)}</button>` : "";
+  const moves = a.due_changes ? `<button type="button" class="due-moves" data-history="${a.id}" aria-expanded="false" title="Due date changes" aria-label="Show ${a.due_changes} due date changes">↻ ${a.due_changes}</button>` : "";
+  const late = a.done_on > a.due;
+  const outcome = a.done && a.due && a.done_on ? `<span class="outcome ${late ? "late" : ""}">${late ? "✗ late" : "✓ on time"}</span>` : "";
   return `<li class="action-row ${a.done ? "done" : ""}" data-action-id="${a.id}">
     <button class="check" data-toggle="${a.id}" aria-label="Toggle done">${a.done ? "✓" : ""}</button>
     <div class="a-main"><div class="a-text">${esc(a.text)}</div>
-      <div class="a-meta">${a.due ? `<span class="${overdue ? "overdue" : ""}">due ${fmtDay(a.due)}</span>` : ""}
-        ${a.source === "ai" ? '<span class="ai-badge">✦ suggested</span>' : ""}
-        ${withNote && a.note_id ? `<a href="#note-${a.note_id}" data-open="${a.note_id}">↳ ${esc(a.note_title || "entry")}</a>` : ""}</div></div>
+      <div class="a-meta">${chip}${moves}${outcome}
+        ${withNote && a.note_id ? `<a href="#note-${a.note_id}" data-open="${a.note_id}">↳ ${esc(a.note_title || "entry")}</a>` : ""}
+        ${a.source === "ai" ? '<span class="ai-badge">✦ suggested</span>' : ""}</div></div>
     <button class="a-del" data-del-action="${a.id}" aria-label="Delete">✕</button></li>`;
 }
 
@@ -315,6 +335,8 @@ document.addEventListener("click", async (e) => {
   if (t.classList.contains("card")) return openNote(Number(t.dataset.id));
   if (t.dataset.open) { e.preventDefault(); return openNote(Number(t.dataset.open)); }
   if (t.dataset.toggle) return toggleAction(Number(t.dataset.toggle), t.closest(".action-row"));
+  if (t.dataset.due) return duePop.hidden || dueAction?.id !== Number(t.dataset.due) ? openDue(Number(t.dataset.due), t) : closeDue();
+  if (t.dataset.history) return toggleHistory(Number(t.dataset.history), t);
   if (t.dataset.delAction) return deleteAction(Number(t.dataset.delAction), t.closest(".action-row"));
   if (t.id === "toggle-done") { state.showDoneActions = !state.showDoneActions; return renderActionsView(); }
 });
@@ -361,22 +383,96 @@ $("#import-file").addEventListener("change", async (e) => {
 // ---------------- action items ----------------
 async function toggleAction(id, row) {
   const done = !row.classList.contains("done");
-  row.classList.toggle("done", done); row.querySelector(".check").textContent = done ? "✓" : "";
+  const paint = (on) => { row.classList.toggle("done", on); row.querySelector(".check").textContent = on ? "✓" : ""; };
+  paint(done);
   try {
-    await api(`/api/actions/${id}`, { method: "PATCH", json: { done } });
-    if (editor.note) editor.note.actions = editor.note.actions.map((a) => (a.id === id ? { ...a, done } : a));
-    loadMeta();
-    if (state.view === "actions" && !state.showDoneActions && done) setTimeout(() => row.remove(), 450);
-  } catch (err) { toast(err.message, true); }
+    const saved = await api(`/api/actions/${id}`, { method: "PATCH", json: { done, today: localISO() } });
+    setTimeout(() => actionChanged(saved), 450); // let the tick show before the row moves
+  } catch (err) { paint(!done); toast(err.message, true); }
 }
 async function deleteAction(id, row) {
   try {
     await api(`/api/actions/${id}`, { method: "DELETE" });
     row.remove();
     if (editor.note) editor.note.actions = editor.note.actions.filter((a) => a.id !== id);
-    loadMeta();
+    actionChanged();
   } catch (err) { toast(err.message, true); }
 }
+/** Refresh everything that shows action items. `saved` is the changed action, if there is one. */
+function actionChanged(saved) {
+  if (saved && editor.note?.actions.some((a) => a.id === saved.id)) {
+    editor.note.actions = editor.note.actions.map((a) => (a.id === saved.id ? saved : a));
+    renderNoteActions();
+  }
+  if (state.view === "actions") renderActionsView();
+  return loadMeta();
+}
+
+async function toggleHistory(id, btn) {
+  const row = btn.closest(".action-row"), open = $(".a-history", row);
+  btn.setAttribute("aria-expanded", String(!open));
+  if (open) return open.remove();
+  try {
+    const items = await api(`/api/actions/${id}/history`);
+    if ($(".a-history", row)) return;
+    $(".a-main", row).insertAdjacentHTML("beforeend", `<ul class="a-history">${items.map((h) =>
+      `<li>${fmtDue(h.old_due)} → ${fmtDue(h.new_due)} · “${esc(h.reason)}” · changed ${fmtDue(localISO(new Date(h.changed_at)))}</li>`).join("")}</ul>`);
+  } catch (err) { btn.setAttribute("aria-expanded", "false"); toast(err.message, true); }
+}
+
+// due-date popover. The rules live on the server; this only mirrors them.
+const duePop = $("#due-pop");
+let dueAction = null, dueChip = null;
+
+function openDue(id, chip) {
+  const a = (chip.closest("#note-actions") ? editor.note.actions : state.actions).find((x) => x.id === id);
+  if (!a) return;
+  dueAction = a; dueChip = chip;
+  $("#due-date").value = a.due || "";
+  $("#due-date").disabled = a.locked;
+  $("#due-reason").value = "";
+  $("#due-why").hidden = !a.due || a.locked;
+  $("#due-help").textContent = a.locked ? "Due date locked after 3 changes" : a.due ? `${a.changes_left} of 3 changes left` : "The first date is free. Changing it later needs a reason.";
+  $("#due-error").textContent = "";
+  $("#due-save").hidden = a.locked;
+  $("#due-cancel").textContent = a.locked ? "Close" : "Cancel";
+  duePop.hidden = false;
+  placeDue();
+  (a.locked ? $("#due-cancel") : $("#due-date")).focus();
+}
+function closeDue(refocus = false) {
+  if (duePop.hidden) return;
+  duePop.hidden = true;
+  if (refocus && dueChip?.isConnected) dueChip.focus();
+  dueAction = dueChip = null;
+}
+function placeDue() {
+  if (duePop.hidden || !dueChip) return;
+  const r = dueChip.getBoundingClientRect(), w = duePop.offsetWidth, h = duePop.offsetHeight, gap = 6, edge = 12;
+  const below = r.bottom + gap + h <= innerHeight - edge;
+  duePop.style.left = `${Math.max(edge, Math.min(r.left, innerWidth - w - edge))}px`;
+  duePop.style.top = `${Math.max(edge, Math.min(below ? r.bottom + gap : r.top - gap - h, innerHeight - h - edge))}px`;
+}
+window.addEventListener("scroll", placeDue, true);
+window.addEventListener("resize", placeDue);
+document.addEventListener("pointerdown", (e) => { if (!duePop.contains(e.target) && !dueChip?.contains(e.target)) closeDue(); });
+$("#due-cancel").addEventListener("click", () => closeDue(true));
+duePop.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const a = dueAction, due = $("#due-date").value;
+  if (!a || a.locked) return;
+  const fail = (msg) => { $("#due-error").textContent = msg; placeDue(); };
+  if (!due && !a.due) return fail("Pick a date first.");
+  $("#due-save").disabled = true;
+  try {
+    const json = { due: due || null, today: localISO() };
+    if (a.due) json.due_reason = $("#due-reason").value;
+    const saved = await api(`/api/actions/${a.id}`, { method: "PATCH", json });
+    if (dueAction === a) closeDue();
+    actionChanged(saved);
+  } catch (err) { if (dueAction === a) fail(err.message); else toast(err.message, true); }
+  finally { $("#due-save").disabled = false; }
+});
 
 // ---------------- editor ----------------
 const drawer = $("#drawer");
@@ -405,7 +501,7 @@ function newNote(preset = {}) {
 
 async function openNote(id, push = true) {
   try {
-    const note = await api(`/api/notes/${id}`);
+    const note = await api(`/api/notes/${id}?today=${localISO()}`);
     fillEditor(note);
     openDrawer(push ? `#note-${id}` : null);
   } catch (err) { toast(err.message, true); }
@@ -419,6 +515,7 @@ function openDrawer(hash) {
 
 async function closeDrawer(silent = false) {
   if (!drawer.classList.contains("open")) return;
+  closeDue();
   if (!silent) await flushSave();
   drawer.classList.remove("open"); drawer.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
@@ -556,6 +653,7 @@ $("#delete-btn").addEventListener("click", async () => {
 
 // note action items
 function renderNoteActions() {
+  closeDue();
   $("#note-actions").innerHTML = editor.note.actions.map((a) => actionRowHTML(a)).join("");
 }
 $("#action-form").addEventListener("submit", async (e) => {
@@ -563,7 +661,7 @@ $("#action-form").addEventListener("submit", async (e) => {
   const text = $("#action-text").value.trim(); if (!text) return;
   if (!editor.note.id) { editor.dirty = true; await save(); if (!editor.note?.id) return toast("Add a title first", true); }
   try {
-    const added = await api(`/api/notes/${editor.note.id}/actions`, { method: "POST", json: { items: [{ text, due: $("#action-due").value || null }] } });
+    const added = await api(`/api/notes/${editor.note.id}/actions?today=${localISO()}`, { method: "POST", json: { items: [{ text, due: $("#action-due").value || null }] } });
     editor.note.actions.push(...added); renderNoteActions();
     $("#action-text").value = ""; $("#action-due").value = ""; loadMeta(); loadList();
   } catch (err) { toast(err.message, true); }
@@ -587,7 +685,7 @@ $("#suggest-actions").addEventListener("click", async () => {
     $("#sugg-add").onclick = async () => {
       const chosen = $$("input[data-i]:checked", box).map((x) => items[Number(x.dataset.i)]);
       if (chosen.length) {
-        const added = await api(`/api/notes/${editor.note.id}/actions`, { method: "POST", json: { items: chosen, source: "ai" } });
+        const added = await api(`/api/notes/${editor.note.id}/actions?today=${localISO()}`, { method: "POST", json: { items: chosen, source: "ai" } });
         editor.note.actions.push(...added); renderNoteActions(); loadMeta(); loadList();
       }
       hideSuggestions();
@@ -648,6 +746,7 @@ document.addEventListener("keydown", (e) => {
   if (mod && e.key.toLowerCase() === "e" && open) { e.preventDefault(); setPreview(!editor.preview); return; }
   if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); if (open) closeDrawer(); $("#search").focus(); return; }
   if (e.key === "Escape") {
+    if (!duePop.hidden) { e.preventDefault(); closeDue(true); return; }
     if (dlg.open) return;
     if (open) { e.preventDefault(); closeDrawer(); return; }
     if (document.activeElement === $("#search")) { $("#search").blur(); return; }
