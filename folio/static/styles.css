@@ -561,3 +561,107 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.7); }
 @media (max-width: 900px) {
   [data-theme="light"] .sidebar { background: rgba(246,242,234,.96); }
 }
+
+/* =====================================================================
+   GLOW, LIGHT VARIANT: Glow follows the system appearance.
+   "screen" turns to white on a light page, so the glow layer multiplies
+   pastel colours instead. Its animations are inherited unchanged.
+   ===================================================================== */
+@media (prefers-color-scheme: light) {
+  [data-theme="glow"] {
+    --ink: #f6f7fb;
+    --ink-2: #fff;
+    --ink-3: #e9ecf5;
+    --glass: rgba(20, 30, 60, .035);
+    --glass-2: rgba(20, 30, 60, .06);
+    --text: #1b1d24;
+    --text-2: #3d414d;
+    --muted: #6b7080;
+    --line: rgba(20, 30, 60, .09);
+    --line-2: rgba(20, 30, 60, .16);
+    --gold: #3b6fe0;                      /* primary accent */
+    --gold-soft: rgba(59, 111, 224, .12);
+    --cyan: #0f8fbf;
+    --cyan-soft: rgba(15, 143, 191, .1);
+    --violet: #7b5cff;
+    --danger: #c62f3a;
+    --hello: linear-gradient(90deg, #3d7bff, #7b5cff 45%, #c2549f 75%, #e0606a);
+    color-scheme: light;
+  }
+  [data-theme="glow"] ::selection { background: rgba(59,111,224,.2); }
+
+  /* glow layer */
+  [data-theme="glow"] .glow span { mix-blend-mode: multiply; }
+  [data-theme="glow"] .glow span:nth-child(1) { background: #8fb2ff; opacity: .38; }
+  [data-theme="glow"] .glow span:nth-child(2) { background: #b7a6ff; opacity: .34; }
+  [data-theme="glow"] .glow span:nth-child(3) { background: #8fe0f5; opacity: .34; }
+  [data-theme="glow"] .glow span:nth-child(4) { background: #a9c1ff; opacity: .22; }
+
+  /* surfaces: frosted white */
+  [data-theme="glow"] .glass { background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.55)); }
+  [data-theme="glow"] .sidebar { background: rgba(255,255,255,.55); }
+  [data-theme="glow"] .card { background: rgba(255,255,255,.7); }
+  [data-theme="glow"] .card:hover { background: rgba(255,255,255,.9); box-shadow: 0 18px 40px -24px rgba(59,111,224,.45); }
+  [data-theme="glow"] .search { background: rgba(255,255,255,.8); }
+  [data-theme="glow"] .drawer-inner { background: rgba(255,255,255,.95); box-shadow: none; }
+  [data-theme="glow"] .drawer.open .drawer-inner { box-shadow: -40px 0 80px -30px rgba(30,40,70,.3); }  /* closed, it would show at the page edge */
+  [data-theme="glow"] .dialog { background: rgba(255,255,255,.97); box-shadow: 0 30px 90px -30px rgba(59,111,224,.45); }
+  [data-theme="glow"] .toast { background: rgba(255,255,255,.96); box-shadow: 0 10px 30px -12px rgba(30,40,70,.3); }
+  [data-theme="glow"] .toast.err { border-color: rgba(198,47,58,.45); color: var(--danger); }
+  [data-theme="glow"] .drawer::before,
+  [data-theme="glow"] .scrim { background: rgba(30,40,70,.25); }
+  [data-theme="glow"] .dialog::backdrop { background: rgba(30,40,70,.3); }
+
+  /* input wells */
+  [data-theme="glow"] .login-card input,
+  [data-theme="glow"] .meta-row > input,
+  [data-theme="glow"] .tag-input,
+  [data-theme="glow"] .action-form input,
+  [data-theme="glow"] .dialog-body > input,
+  [data-theme="glow"] .seg,
+  [data-theme="glow"] .summary-out { background: #fff; }
+  [data-theme="glow"] .meta-row > input:focus,
+  [data-theme="glow"] .tag-input:focus-within,
+  [data-theme="glow"] .action-form input:focus { border-color: rgba(59,111,224,.5); }
+  [data-theme="glow"] .range select option { background: #fff; color: var(--text); }
+  [data-theme="glow"] input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
+  [data-theme="glow"] .title-input::placeholder,
+  [data-theme="glow"] .body-input::placeholder { color: rgba(27,29,36,.38); }
+  [data-theme="glow"] .body-input { background-image: linear-gradient(transparent calc(1.75em - 1px), rgba(20,30,60,.06) 1px); }
+
+  /* entry text */
+  [data-theme="glow"] .prose h2,
+  [data-theme="glow"] .dialog-head h2 { color: var(--gold); }
+  [data-theme="glow"] .prose code { background: rgba(20,30,60,.06); }
+  [data-theme="glow"] .prose pre { background: #f1f3f9; }
+  [data-theme="glow"] .prose pre code { background: none; }
+  [data-theme="glow"] .prose a { border-bottom-color: rgba(15,143,191,.4); }
+  [data-theme="glow"] .card p mark { background: rgba(59,111,224,.18); }
+
+  /* heatmap */
+  [data-theme="glow"] .heat-grid i, [data-theme="glow"] .heat-legend i { background: rgba(20,30,60,.06); }
+  [data-theme="glow"] .heat-grid i.l1, [data-theme="glow"] .heat-legend .l1 { background: rgba(59,111,224,.25); }
+  [data-theme="glow"] .heat-grid i.l2, [data-theme="glow"] .heat-legend .l2 { background: rgba(59,111,224,.55); }
+  [data-theme="glow"] .heat-grid i.l3, [data-theme="glow"] .heat-legend .l3 { background: #3b6fe0; box-shadow: none; }
+  [data-theme="glow"] .progress .bar { background: rgba(20,30,60,.1); }
+
+  /* buttons and small controls */
+  [data-theme="glow"] .btn:hover { background: rgba(20,30,60,.08); border-color: rgba(20,30,60,.26); }
+  [data-theme="glow"] .btn.primary,
+  [data-theme="glow"] .btn.primary:hover,
+  [data-theme="glow"] .fab { background: linear-gradient(135deg, #3d7bff, #7b5cff); color: #fff; }
+  [data-theme="glow"] .btn.ai { color: #2f5fcc; border-color: rgba(59,111,224,.35); background: rgba(59,111,224,.1); }
+  [data-theme="glow"] .btn.ai:hover { box-shadow: 0 0 0 4px rgba(59,111,224,.1), 0 0 24px -4px rgba(59,111,224,.4); }
+  [data-theme="glow"] .seg button.on { background: var(--gold-soft); color: #2f5fcc; box-shadow: inset 0 0 0 1px rgba(59,111,224,.3); }
+  [data-theme="glow"] .check { color: #fff; }
+  [data-theme="glow"] .chip button { background: rgba(20,30,60,.08); }
+  [data-theme="glow"] .suggestions { border-color: rgba(15,143,191,.4); background: rgba(15,143,191,.05); }
+
+  /* editor drawer glow */
+  [data-theme="glow"] .drawer-inner::before { background: linear-gradient(transparent, var(--gold), transparent); }
+  [data-theme="glow"] .drawer-inner::after { background: radial-gradient(closest-side, rgba(143,178,255,.5), rgba(183,166,255,.28) 60%, transparent); }
+  [data-theme="glow"] .drawer.open .drawer-inner::after { opacity: .8; }
+}
+@media (prefers-color-scheme: light) and (max-width: 900px) {
+  [data-theme="glow"] .sidebar { background: rgba(255,255,255,.97); }
+}

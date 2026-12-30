@@ -58,19 +58,24 @@ function toast(msg, err = false) {
 }
 
 // ---------------- theme ----------------
-// "dark" is the original Editorial look; Glow is the default dark theme.
+// Glow (the default) follows the system appearance. "dark" is the original
+// Editorial look and "light" is parchment; both ignore the system setting.
+const systemLight = matchMedia("(prefers-color-scheme: light)");
 const THEMES = {
-  glow: { label: "Glow", color: "#0d0e12" },
-  dark: { label: "Editorial", color: "#060914" },
-  light: { label: "Light", color: "#f6f2ea" },
+  glow: { label: "Glow", dark: "#0d0e12", light: "#f6f7fb" },
+  dark: { label: "Editorial", dark: "#060914", light: "#060914" },
+  light: { label: "Light", dark: "#f6f2ea", light: "#f6f2ea" },
 };
-let lastDark = "glow";
+const looksLight = (theme) => theme === "light" || (theme === "glow" && systemLight.matches);
+let lastDark = "glow", lastLight = "glow";
 function applyTheme(theme) {
   const next = THEMES[theme] ? theme : "glow";
-  const isLight = next === "light";
-  if (!isLight) lastDark = next;
+  const isLight = looksLight(next);
+  if (isLight) lastLight = next; else lastDark = next;
   document.documentElement.dataset.theme = next;
-  $('meta[name="theme-color"]').content = THEMES[next].color;
+  for (const mode of ["dark", "light"]) {
+    $(`meta[name="theme-color"][media*="${mode}"]`).content = THEMES[next][mode];
+  }
   const btn = $("#theme-toggle");
   const to = isLight ? "dark" : "light";
   btn.textContent = isLight ? "☾" : "☀";
@@ -83,8 +88,12 @@ function chooseTheme(theme) {
   try { localStorage.setItem("folio-theme", theme); } catch (e) {}
 }
 applyTheme(document.documentElement.dataset.theme);
-$("#theme-toggle").addEventListener("click", () =>
-  chooseTheme(document.documentElement.dataset.theme === "light" ? lastDark : "light"));
+systemLight.addEventListener("change", () => applyTheme(document.documentElement.dataset.theme));
+$("#theme-toggle").addEventListener("click", () => {
+  // Go back to the last theme with the opposite look, if it still has that look.
+  if (looksLight(document.documentElement.dataset.theme)) chooseTheme(looksLight(lastDark) ? "dark" : lastDark);
+  else chooseTheme(looksLight(lastLight) ? lastLight : "light");
+});
 $("#theme-btn").addEventListener("click", () => {
   const names = Object.keys(THEMES);
   chooseTheme(names[(names.indexOf(document.documentElement.dataset.theme) + 1) % names.length]);

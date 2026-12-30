@@ -6,7 +6,8 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 ## [Unreleased]
 
 ### Added
-- Glow theme with ambient blue light, now the default dark theme. The sidebar theme button cycles Glow, Editorial (the original dark look) and Light; the top-bar button switches between light and the last dark theme used.
+- Glow theme with ambient blue light, now the default. The sidebar theme button cycles Glow, Editorial (the original dark look) and Light; the top-bar button switches between a light and a dark look.
+- Light variant of Glow. Glow follows the system's light/dark setting and is now the default on both; the parchment Light theme and Editorial stay available and ignore the system setting.
 - Optional `FOLIO_NAME` to personalise the greeting, shown only after sign-in.
 
 ### Changed
