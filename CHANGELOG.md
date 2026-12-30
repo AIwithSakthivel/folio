@@ -12,6 +12,9 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 ### Changed
 - The greeting is now the page headline, with the date above it.
 
+### Fixed
+- `scripts/install-macos.sh` waits for the old service to stop before starting the new one, so updates no longer fail with "Bootstrap failed: 5".
+
 ## [1.0.1] - 2026-12-11
 
 ### Added

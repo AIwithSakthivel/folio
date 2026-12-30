@@ -44,6 +44,12 @@ cat > "$PLIST" <<PLIST
 PLIST
 
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+# bootout can return before the old service has stopped; starting the new one too
+# early fails with "Bootstrap failed: 5: Input/output error".
+for _ in {1..60}; do
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 PORT="$(grep -E '^PORT=' "$REPO/.env" | cut -d= -f2 || true)"
