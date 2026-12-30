@@ -268,7 +268,7 @@ function renderList() {
 async function renderActionsView() {
   const items = await api(`/api/actions${state.showDoneActions ? "?all=true" : ""}`);
   const today = localISO();
-  $("#list").innerHTML = `<div class="month-label" style="margin:28px 0 14px"><h2 style="font:italic 400 26px var(--serif)">Action items</h2>
+  $("#list").innerHTML = `<div class="month-label" style="margin:28px 0 14px"><h2 class="view-title">Action items</h2>
       <span><button class="link" id="toggle-done">${state.showDoneActions ? "Hide completed" : "Show completed"}</button></span></div>
     ${items.length ? `<ul class="action-list">${items.map((a) => actionRowHTML(a, today, true)).join("")}</ul>`
       : `<div class="empty"><h3>All clear.</h3><p>Follow-ups you add inside entries collect here.</p></div>`}`;

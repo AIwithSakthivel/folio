@@ -5,6 +5,9 @@
 @font-face { font-family: "Fraunces"; src: url("/static/fonts/fraunces-latin-wght-italic.woff2") format("woff2"); font-weight: 100 900; font-style: italic; font-display: swap; }
 @font-face { font-family: "Inter"; src: url("/static/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/static/fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/static/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+/* the range means this file is only fetched when Tamil text is on the page */
+@font-face { font-family: "Noto Sans Tamil"; src: url("/static/fonts/noto-sans-tamil-tamil-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0B80-0BFF, U+200C-200D, U+25CC; }
 
 :root {
   --ink: #060914;
@@ -23,8 +26,8 @@
   --cyan-soft: rgba(116, 227, 238, 0.14);
   --violet: #9a8cff;
   --danger: #ff7a7a;
-  --serif: "Fraunces", "Iowan Old Style", Georgia, serif;
-  --sans: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --serif: "Fraunces", "Noto Sans Tamil", "Iowan Old Style", Georgia, serif;
+  --sans: "Inter", "Noto Sans Tamil", -apple-system, "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 16px;
   --sidebar: 268px;
@@ -203,6 +206,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.7); }
 .month::before { content: ""; position: absolute; left: 6px; top: 34px; bottom: 0; width: 1px; background: linear-gradient(var(--line-2), transparent); }
 .month-label { display: flex; align-items: baseline; gap: 12px; margin: 0 0 14px -26px; }
 .month-label h2 { margin: 0; font: italic 400 22px var(--serif); }
+.month-label .view-title { font-size: 26px; }
 .month-label h2::before { content: ""; display: inline-block; width: 13px; height: 13px; border: 1px solid var(--gold); border-radius: 50%; margin-right: 13px; vertical-align: 1px; background: var(--ink); box-shadow: 0 0 0 3px var(--ink); }
 .month-label span { font: 11px var(--mono); color: var(--muted); letter-spacing: .1em; }
 
@@ -665,3 +669,30 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.7); }
 @media (prefers-color-scheme: light) and (max-width: 900px) {
   [data-theme="glow"] .sidebar { background: rgba(255,255,255,.97); }
 }
+
+/* =====================================================================
+   GLOW TYPOGRAPHY (dark and light): Plus Jakarta Sans for headings.
+   Body stays Inter; labels, tags and dates stay JetBrains Mono.
+   ===================================================================== */
+[data-theme="glow"] { --display: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif; }
+[data-theme="glow"] .display,
+[data-theme="glow"] .card h3,
+[data-theme="glow"] .stat b,
+[data-theme="glow"] .title-input,
+[data-theme="glow"] .month-label h2,
+[data-theme="glow"] .actions-head h3,
+[data-theme="glow"] .section-title,
+[data-theme="glow"] .empty h3,
+[data-theme="glow"] .dialog-head h2,
+[data-theme="glow"] .brand-title,
+[data-theme="glow"] .login-card .brand-title,
+[data-theme="glow"] .mark::before,
+[data-theme="glow"] .prose h1,
+[data-theme="glow"] .prose h2,
+[data-theme="glow"] .prose h3 { font-family: var(--display); font-style: normal; font-weight: 600; }
+[data-theme="glow"] .display { letter-spacing: -.03em; font-variation-settings: normal; padding-block: .2em .3em; margin-block: -.2em -.22em; }
+[data-theme="glow"] .card h3 { font-weight: 650; letter-spacing: -.01em; }
+[data-theme="glow"] .stat b { font-weight: 500; }
+/* Tamil letters are taller: extra room so they are not cut off, with negative margins to keep the layout */
+[data-theme="glow"] .title-input { font-weight: 650; letter-spacing: -.02em; line-height: 1.6; margin-block: -.225em; }
+[data-theme="glow"] .title-input::placeholder { font-style: normal; }

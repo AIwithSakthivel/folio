@@ -11,6 +11,7 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 - Optional `FOLIO_NAME` to personalise the greeting, shown only after sign-in.
 
 ### Changed
+- Glow theme typography: Plus Jakarta Sans headings with Inter body; Tamil text renders in Noto Sans Tamil.
 - The greeting is now the page headline, with the date above it.
 
 ### Fixed
