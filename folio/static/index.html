@@ -12,8 +12,19 @@
   <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="preload" href="/static/fonts/fraunces-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/static/styles.css" />
-  <script>try { document.documentElement.dataset.theme = localStorage.getItem("folio-theme") || "glow"; } catch (e) {}</script>
+  <link rel="stylesheet" href="/static/styles.css?v=1.0.1-glow" />
+  <script>
+    // Set the theme before first paint. "dark" is the Editorial theme.
+    (() => {
+      let saved = null;
+      try { saved = localStorage.getItem("folio-theme"); } catch (e) {}
+      if (saved === "editorial") saved = "dark";
+      const theme = ["glow", "dark", "light"].includes(saved)
+        ? saved
+        : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "glow");
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
 </head>
 <body>
   <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -96,6 +107,7 @@
           </select>
         </div>
         <button class="btn ai" id="summarize-btn" title="Summarize the entries in view">✦ <span>Summarize</span></button>
+        <button class="icon-btn glass theme-toggle" id="theme-toggle" type="button" aria-label="Toggle color theme" title="Switch theme">☀</button>
       </header>
 
       <section class="hero">
@@ -209,6 +221,6 @@
 
   <script src="/static/vendor/marked.umd.js"></script>
   <script src="/static/vendor/purify.min.js"></script>
-  <script src="/static/app.js" type="module"></script>
+  <script src="/static/app.js?v=1.0.1-glow" type="module"></script>
 </body>
 </html>

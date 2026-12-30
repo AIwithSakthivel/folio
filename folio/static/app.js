@@ -57,6 +57,39 @@ function toast(msg, err = false) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), 2800);
 }
 
+// ---------------- theme ----------------
+// "dark" is the original Editorial look; Glow is the default dark theme.
+const THEMES = {
+  glow: { label: "Glow", color: "#0d0e12" },
+  dark: { label: "Editorial", color: "#060914" },
+  light: { label: "Light", color: "#f6f2ea" },
+};
+let lastDark = "glow";
+function applyTheme(theme) {
+  const next = THEMES[theme] ? theme : "glow";
+  const isLight = next === "light";
+  if (!isLight) lastDark = next;
+  document.documentElement.dataset.theme = next;
+  $('meta[name="theme-color"]').content = THEMES[next].color;
+  const btn = $("#theme-toggle");
+  const to = isLight ? "dark" : "light";
+  btn.textContent = isLight ? "☾" : "☀";
+  btn.title = `Switch to ${to} mode`;
+  btn.setAttribute("aria-label", btn.title);
+  $("#theme-btn").textContent = `Theme: ${THEMES[next].label}`;
+}
+function chooseTheme(theme) {
+  applyTheme(theme);
+  try { localStorage.setItem("folio-theme", theme); } catch (e) {}
+}
+applyTheme(document.documentElement.dataset.theme);
+$("#theme-toggle").addEventListener("click", () =>
+  chooseTheme(document.documentElement.dataset.theme === "light" ? lastDark : "light"));
+$("#theme-btn").addEventListener("click", () => {
+  const names = Object.keys(THEMES);
+  chooseTheme(names[(names.indexOf(document.documentElement.dataset.theme) + 1) % names.length]);
+});
+
 async function api(path, opts = {}) {
   const init = { credentials: "same-origin", ...opts, headers: { ...(opts.headers || {}) } };
   if (opts.json !== undefined) { init.body = JSON.stringify(opts.json); init.headers["content-type"] = "application/json"; }
@@ -116,17 +149,6 @@ function paintHeader() {
   $("#today-short").textContent = `Wk ${isoWeek(now)}`;
   $("#volume").textContent = roman(now.getFullYear());
 }
-
-// ---------------- theme ----------------
-const THEMES = { glow: "Glow", editorial: "Editorial" };
-function paintThemeButton() { $("#theme-btn").textContent = `Theme: ${THEMES[document.documentElement.dataset.theme] || "Glow"}`; }
-$("#theme-btn").addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "glow" ? "editorial" : "glow";
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem("folio-theme", next); } catch (e) {}
-  paintThemeButton();
-});
-paintThemeButton();
 
 // ---------------- data loading ----------------
 async function refresh() { await Promise.all([loadMeta(), loadList()]); }
