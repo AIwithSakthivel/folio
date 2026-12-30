@@ -54,7 +54,7 @@ def test_crud_search_and_filters(make_client):
 def test_actions_and_export_import(make_client, tmp_path):
     c = make_client()
     nid = c.post("/api/notes", json={"title": "Retro"}).json()["id"]
-    items = c.post(f"/api/notes/{nid}/actions", json={"items": [{"text": "Write wiki"}, {"text": "Ping DBA", "due": "2026-12-20"}]}).json()
+    items = c.post(f"/api/notes/{nid}/actions?today=2026-12-01", json={"items": [{"text": "Write wiki"}, {"text": "Ping DBA", "due": "2026-12-20"}]}).json()
     assert len(items) == 2
     c.patch(f"/api/actions/{items[0]['id']}", json={"done": True})
     assert [a["text"] for a in c.get("/api/actions").json()] == ["Ping DBA"]
@@ -104,8 +104,10 @@ def test_ai_summary_and_actions_with_stub(make_client, monkeypatch):
     assert r.status_code == 200 and r.json()["note_count"] == 1
     assert "2026-11-28 — Release" in calls[0]
 
-    items = c.post(f"/api/notes/{nid}/ai/actions").json()
+    items = c.post(f"/api/notes/{nid}/ai/actions?today=2026-12-20").json()
     assert items == [{"text": "Share caching design", "due": "2026-12-20"}, {"text": "bad", "due": None}]
+    items = c.post(f"/api/notes/{nid}/ai/actions?today=2026-12-21").json()
+    assert items[0]["due"] is None  # already past
 
 
 def test_parse_action_items_tolerates_noise():

@@ -9,6 +9,7 @@ from folio.db import Store
 from test_api import make_client  # noqa: F401  (fixture)
 
 WED = "2026-12-16"  # a Wednesday; that week's Sunday is 2026-12-20
+START = "2026-12-01"  # "today" for set-up steps, before every date used below
 WHY = "Customer moved the review"
 
 
@@ -19,11 +20,11 @@ def c(make_client):  # noqa: F811
 
 def add(c, text="Do it", due=None):
     nid = c.post("/api/notes", json={"title": "Retro"}).json()["id"]
-    return c.post(f"/api/notes/{nid}/actions", json={"items": [{"text": text, "due": due}]}).json()[0]
+    return c.post(f"/api/notes/{nid}/actions?today={START}", json={"items": [{"text": text, "due": due}]}).json()[0]
 
 
 def patch(c, a, **body):
-    return c.patch(f"/api/actions/{a['id']}", json=body)
+    return c.patch(f"/api/actions/{a['id']}", json={"today": START, **body})
 
 
 def finish(c, a, day):
@@ -86,6 +87,21 @@ def test_cannot_clear_or_repeat_a_due_date(c):
     assert patch(c, a, due="nope", due_reason=WHY).status_code == 422
     now = c.get("/api/actions").json()[0]
     assert (now["due"], now["due_changes"]) == ("2026-12-20", 0)
+
+
+def test_past_due_dates_are_refused(c):
+    a = add(c)
+    r = patch(c, a, due="2026-12-15", today=WED)
+    assert r.status_code == 400 and r.json()["detail"] == "Pick today or a later date."
+    assert patch(c, a, due=WED, today=WED).status_code == 200
+    assert patch(c, a, due="2026-12-15", due_reason=WHY, today=WED).status_code == 400
+
+    url = f"/api/notes/{a['note_id']}/actions?today={WED}"
+    both = {"items": [{"text": "fine", "due": WED}, {"text": "past", "due": "2026-12-15"}]}
+    assert c.post(url, json=both).status_code == 400
+    assert len(c.get("/api/actions").json()) == 1  # nothing half-added
+    # an item that is already past due can still be edited and finished
+    assert patch(c, a, text="New", done=True, today="2026-12-25").status_code == 200
 
 
 def test_history_of_unknown_action_is_404(c):

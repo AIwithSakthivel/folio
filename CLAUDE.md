@@ -27,7 +27,7 @@ Folio is Sakthi's private, self-hosted work journal. He uses it to capture wins,
 - Tamil text falls back to Noto Sans Tamil. Its `unicode-range` means it only downloads when Tamil text is on the page. Tamil letters are taller than Latin, so check they aren't clipped when changing heading line heights.
 - Animate only `transform` and `opacity`. Never animate `filter: blur()`. Respect `prefers-reduced-motion`.
 - Due dates on action items (enforced in `db.py`; the UI only mirrors the rules):
-  - The first date is free. Each later change needs a 10–500 character reason, with at most 3 changes (then 409). A date can't be cleared once set.
+  - The first date is free. Each later change needs a 10–500 character reason, with at most 3 changes (then 409). A date can't be cleared once set, and can't be set before the user's today.
   - Groups on the Action items page come from the `bucket` field. Weeks run Monday to Sunday.
 - On-time streak: only items with a due date count, and only the current date matters. Computed on the fly, never stored.
 - "Today" is always the browser's local date, sent as `today`. The server date is only a fallback.

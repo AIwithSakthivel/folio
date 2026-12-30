@@ -5,6 +5,9 @@ Versioning follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATC
 
 ## [Unreleased]
 
+### Changed
+- Due dates in the past are refused. Items that are already past due keep their date until you move them.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

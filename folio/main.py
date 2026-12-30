@@ -222,7 +222,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not store.get_note(note_id):
             _404()
         source = "ai" if body.source == "ai" else "manual"
-        return store.add_actions(note_id, [i.model_dump() for i in body.items], source, _day(today))
+        try:
+            return store.add_actions(note_id, [i.model_dump() for i in body.items], source, _day(today))
+        except ActionRuleError as e:
+            raise HTTPException(e.status, str(e)) from e
 
     @app.patch("/api/actions/{action_id}", dependencies=auth)
     def update_action(action_id: int, patch: ActionPatch):
@@ -256,13 +259,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return store.create_note({"title": body.title[:200], "body": body.body, "category": "reflection", "tags": body.tags})
 
     @app.post("/api/notes/{note_id}/ai/actions", dependencies=auth)
-    async def ai_actions(note_id: int):
+    async def ai_actions(note_id: int, today: date | None = None):
         note = store.get_note(note_id) or _404()
         try:
             items = await llm.extract_actions(settings, note)
         except llm.LLMError as e:
             raise HTTPException(400, str(e)) from e
         existing = {a["text"].lower() for a in note["actions"]}
+        day = _day(today) or date.today().isoformat()
+        for i in items:  # an old entry can suggest a date that has already gone by
+            if i["due"] and i["due"] < day:
+                i["due"] = None
         return [i for i in items if i["text"].lower() not in existing]
 
     # ----- backup -----

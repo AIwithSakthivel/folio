@@ -676,7 +676,7 @@ $("#suggest-actions").addEventListener("click", async () => {
   const box = $("#suggestions");
   box.hidden = false; box.innerHTML = `<div class="thinking"><i></i><i></i><i></i> Reading your entry…</div>`;
   try {
-    const items = await api(`/api/notes/${editor.note.id}/ai/actions`, { method: "POST" });
+    const items = await api(`/api/notes/${editor.note.id}/ai/actions?today=${localISO()}`, { method: "POST" });
     if (!items.length) { box.innerHTML = `<h5>✦ Suggestions</h5><span class="muted small">No new follow-ups spotted.</span>`; return; }
     box.innerHTML = `<h5>✦ Suggested follow-ups</h5>` + items.map((it, i) =>
       `<label class="suggestion"><input type="checkbox" checked data-i="${i}"/><span>${esc(it.text)} ${it.due ? `<small>· due ${fmtDay(it.due)}</small>` : ""}</span></label>`).join("") +

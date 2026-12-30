@@ -347,7 +347,11 @@ class Store:
         return d
 
     def add_actions(self, note_id: int | None, items: list[dict[str, Any]], source: str = "manual", today: str | None = None) -> list[dict[str, Any]]:
+        """Add actions to a note. Raises ActionRuleError if a due date is before `today`."""
         ts = now_iso()
+        today = today or date.today().isoformat()
+        for it in items:
+            _refuse_past(it.get("due"), today)
         out = []
         with self.conn() as c:
             for it in items:
@@ -376,9 +380,10 @@ class Store:
             if "due" in data:
                 new = data["due"] or None
                 if due is None:  # the first date is free
+                    _refuse_past(new, today)
                     due, original_due = new, original_due or new
                 else:
-                    reason = _check_due_change(due, new, changes, data.get("due_reason"))
+                    reason = _check_due_change(due, new, changes, data.get("due_reason"), today)
                     c.execute(
                         "INSERT INTO action_due_changes(action_id, old_due, new_due, reason, changed_at) VALUES (?,?,?,?,?)",
                         (action_id, due, new, reason, now_iso()),
@@ -498,7 +503,12 @@ def _imported_action(a: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _check_due_change(old: str, new: str | None, changes: int, reason: str | None) -> str:
+def _refuse_past(due: str | None, today: str) -> None:
+    if due and due < today:
+        raise ActionRuleError(400, "Pick today or a later date.")
+
+
+def _check_due_change(old: str, new: str | None, changes: int, reason: str | None, today: str) -> str:
     """Apply the rules for changing an existing due date. Returns the trimmed reason."""
     if new is None:
         raise ActionRuleError(400, "A due date can't be removed once it is set.")
@@ -506,6 +516,7 @@ def _check_due_change(old: str, new: str | None, changes: int, reason: str | Non
         raise ActionRuleError(400, "That is already the due date.")
     if changes >= MAX_DUE_CHANGES:
         raise ActionRuleError(409, f"Due date is locked after {MAX_DUE_CHANGES} changes.")
+    _refuse_past(new, today)
     reason = (reason or "").strip()
     if not REASON_MIN <= len(reason) <= REASON_MAX:
         raise ActionRuleError(400, f"Say why the date is changing ({REASON_MIN}–{REASON_MAX} characters).")

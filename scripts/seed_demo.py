@@ -58,7 +58,7 @@ def main() -> None:
     for e in ENTRIES + extra:
         actions = e.pop("actions", [])
         note = store.create_note(e)
-        saved = store.add_actions(note["id"], [{"text": t, "due": d} for t, d, _ in actions], source="manual")
+        saved = store.add_actions(note["id"], [{"text": t, "due": d} for t, d, _ in actions], source="manual", today=ago(90))
         for s, (_, _, done) in zip(saved, actions):
             if done:  # True, or the day it was finished
                 store.update_action(s["id"], {"done": True, "today": done if isinstance(done, str) else None})
